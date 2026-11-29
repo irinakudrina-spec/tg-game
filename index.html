@@ -1,0 +1,2143 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Royal Gold Miner</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #1a120b;
+            --text: #fff;
+            --hint: #bdc3c7;
+            --gold: #f1c40f;
+            --energy: #4dd0e1;
+            --panel: rgba(0,0,0,0.35);
+            --vh: var(--tg-viewport-stable-height, 100vh);
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: var(--vh);
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            padding: 8px;
+            transition: background .6s;
+        }
+        body.act2 { background: #140d1a; }
+        body.plague { background: #10150f; }
+        body.plague #kingdom, body.plague .ui-box, body.plague #gameCanvas { border-color: #4e6b3a; }
+        body.plague .modal { background: #172014; border-color: #5d7f43; }
+        body.plague .btn-main { background: #4e7a2e; border-color: #6a9a42; }
+        .col { width: min(94vw, 420px); }
+
+        /* ---- Панель королевства / дракона ---- */
+        #kingdom {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--panel);
+            border: 2px solid #8e5a2b;
+            border-radius: 14px;
+            padding: 6px 10px;
+            margin-bottom: 8px;
+            cursor: pointer;
+        }
+        body.act2 #kingdom { border-color: #6a1b9a; }
+        #artCanvas { width: 112px; height: 70px; flex: none; border-radius: 8px; }
+        .chapter-list { text-align: left; font-size: 13px; columns: 2; column-gap: 12px; margin: 6px 0 10px; padding: 0; list-style: none; }
+        .chapter-list li { padding: 2px 0; color: var(--hint); break-inside: avoid; }
+        .chapter-list li.done { color: #2ecc71; }
+        .chapter-list li.cur { color: var(--gold); font-weight: bold; }
+        .kinfo { flex: 1; min-width: 0; }
+        #stageName { font-size: 14px; font-weight: bold; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        body.act2 #stageName { color: var(--energy); }
+        #bankText { font-size: 12px; color: var(--hint); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .bar { height: 10px; background: rgba(255,255,255,0.12); border-radius: 6px; overflow: hidden; margin-top: 5px; }
+        .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, #f39c12, #f1c40f); border-radius: 6px; transition: width .4s; }
+        .bar.energy > div { background: linear-gradient(90deg, #0097a7, #4dd0e1); }
+
+        /* ---- HUD уровня ---- */
+        #hud {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-weight: bold;
+            text-shadow: 1px 1px #000;
+        }
+        .ui-box {
+            background: var(--panel);
+            padding: 5px 10px;
+            border-radius: 20px;
+            border: 2px solid #f5b041;
+            white-space: nowrap;
+            font-size: 15px;
+        }
+        body.act2 .ui-box { border-color: #8e44ad; }
+        #moves-box { color: #e74c3c; }
+        #moves-box.low { animation: pulse 0.8s infinite; }
+        @keyframes pulse { 50% { transform: scale(1.08); } }
+        #cur-box { flex: 1; text-align: center; color: var(--gold); }
+        body.act2 #cur-box { color: var(--energy); }
+
+        /* ---- Задания уровня ---- */
+        #quests { display: flex; gap: 6px; margin-bottom: 8px; }
+        .quest {
+            flex: 1; min-width: 0;
+            background: var(--panel);
+            border: 2px solid #5d4037;
+            border-radius: 10px;
+            padding: 4px 6px;
+            font-size: 13px;
+            font-weight: bold;
+            transition: border-color .3s, transform .2s;
+        }
+        .quest .row { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+        .quest .bar { height: 5px; margin-top: 3px; }
+        .quest .bar > div { background: linear-gradient(90deg, #27ae60, #2ecc71); }
+        .quest.done { border-color: #2ecc71; }
+        .quest.done .num::after { content: ' ✓'; color: #2ecc71; }
+        .quest.bump { transform: scale(1.04); }
+        .ico { display: inline-flex; gap: 1px; align-items: center; flex: none; }
+        .ico i { display: block; width: 5px; height: 11px; border-radius: 2px; background: #ecf0f1; }
+        .ico.tile i { width: 13px; height: 13px; border-radius: 4px; }
+
+        .board-wrap { position: relative; }
+        #toast {
+            position: absolute; left: 50%; top: 42%;
+            transform: translate(-50%, -50%) scale(.6);
+            font-size: 26px; font-weight: bold; color: var(--gold);
+            text-shadow: 0 2px 0 #000, 0 0 12px rgba(0,0,0,.8);
+            opacity: 0; pointer-events: none; white-space: nowrap;
+            transition: opacity .2s, transform .2s;
+        }
+        #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+        .quest-list { list-style: none; padding: 0; margin: 8px 0 12px; text-align: left; font-size: 15px; }
+        .quest-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-bottom: 4px; background: rgba(255,255,255,.06); border-radius: 8px; }
+        .quest-list li.done { color: #2ecc71; }
+        .quest-list li .ico { width: 30px; justify-content: center; }
+        .badge { display: inline-block; background: #c0392b; color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 10px; margin-bottom: 4px; }
+
+        #gameCanvas {
+            display: block;
+            width: min(94vw, 420px, calc(var(--vh) - 235px));
+            aspect-ratio: 1 / 1;
+            height: auto;
+            margin: 0 auto;
+            border: 4px solid #d35400;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.6);
+            background: #2c3e50;
+            cursor: pointer;
+        }
+        body.act2 #gameCanvas { border-color: #6a1b9a; }
+        #hint { margin-top: 8px; font-size: 13px; color: var(--hint); text-align: center; min-height: 18px; }
+
+        /* ---- Модальное окно ---- */
+        #overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            padding: 16px;
+        }
+        #overlay.show { display: flex; }
+        .modal {
+            width: min(92vw, 360px);
+            background: #2a1b10;
+            border: 2px solid #d35400;
+            border-radius: 18px;
+            padding: 18px 16px 12px;
+            text-align: center;
+            max-height: calc(var(--vh) - 32px);
+            overflow-y: auto;
+        }
+        body.act2 .modal { background: #22152b; border-color: #8e44ad; }
+        #modalArt { width: 280px; max-width: 100%; height: auto; aspect-ratio: 16 / 10; display: none; margin: 0 auto 6px; border-radius: 10px; }
+        .modal h2 { color: var(--gold); font-size: 24px; margin: 4px 0 6px; text-shadow: 2px 2px #000; }
+        .modal p { font-size: 15px; line-height: 1.4; margin: 6px 0 12px; color: #ecf0f1; }
+        .modal .stats { font-size: 14px; color: var(--hint); margin-bottom: 10px; }
+        .modal .stats b { color: var(--gold); }
+        .modal .burn { color: #ff7043; font-weight: bold; }
+        .modal .bar { margin: 0 0 4px; }
+        .stage-list { text-align: left; font-size: 14px; margin: 8px 0 12px; padding: 0; list-style: none; }
+        .stage-list li { padding: 4px 0; color: var(--hint); }
+        .stage-list li.done { color: #2ecc71; }
+        .stage-list li.cur { color: var(--gold); font-weight: bold; }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            color: #fff;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn-main  { background: #d35400; border: 2px solid #e67e22; }
+        body.act2 .btn-main { background: #7b1fa2; border-color: #9c27b0; }
+        .btn-stars { background: #2980b9; border: 2px solid #3498db; }
+        .btn-ad    { background: #27ae60; border: 2px solid #2ecc71; }
+        .btn-gray  { background: #7f8c8d; }
+    </style>
+</head>
+<body>
+
+<div class="col" id="kingdom">
+    <canvas id="artCanvas"></canvas>
+    <div class="kinfo">
+        <div id="stageName"></div>
+        <div class="bar" id="bankBar"><div id="bankFill"></div></div>
+        <div id="bankText"></div>
+    </div>
+</div>
+
+<div class="col" id="hud">
+    <div class="ui-box">Ур. <span id="level">1</span></div>
+    <div class="ui-box" id="cur-box"><span id="curIcon">👑</span> <span id="curValue">0</span></div>
+    <div class="ui-box" id="moves-box">⏳ <span id="moves">15</span></div>
+</div>
+<div class="col" id="quests"></div>
+
+<div class="board-wrap">
+    <canvas id="gameCanvas"></canvas>
+    <div id="toast"></div>
+</div>
+<div class="col" id="hint"></div>
+
+<div id="overlay">
+    <div class="modal">
+        <canvas id="modalArt"></canvas>
+        <h2 id="modalTitle"></h2>
+        <div id="modalBody"></div>
+        <div id="modalButtons"></div>
+    </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+// =====================================================================
+//  ГРАФИКА. Все сцены рисуются в логических координатах 160×100.
+// =====================================================================
+const TAU = Math.PI * 2;
+function lg(c, x0, y0, x1, y1, stops) { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; }
+function rg(c, x, y, r0, r1, stops) { const g = c.createRadialGradient(x, y, r0, x, y, r1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; }
+function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 0.5; c.stroke(); }
+}
+function rect(c, x, y, w, h, fill) { c.fillStyle = fill; c.fillRect(x, y, w, h); }
+function rr(c, x, y, w, h, r, fill) {
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); c.fillStyle = fill; c.fill();
+}
+function circ(c, x, y, r, fill) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = fill; c.fill(); }
+function ell(c, x, y, rx, ry, fill, rot = 0) { c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, TAU); c.fillStyle = fill; c.fill(); }
+function line(c, pts, col, lw) {
+    c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.strokeStyle = col; c.lineWidth = lw || 0.5; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
+}
+function shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    const t = f < 0 ? 0 : 255, p = Math.abs(f);
+    r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
+    return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+function cyl(c, x, y, w, h, col) { rect(c, x, y, w, h, lg(c, x, 0, x + w, 0, [[0, shade(col, -0.22)], [0.35, shade(col, 0.2)], [1, shade(col, -0.38)]])); }
+function cone(c, x, y, w, h, col) { poly(c, [[x, y], [x + w / 2, y - h], [x + w, y]], lg(c, x, 0, x + w, 0, [[0, shade(col, 0.2)], [0.45, col], [1, shade(col, -0.4)]])); }
+function arch(c, x, y, w, h, fill) {
+    c.beginPath(); c.moveTo(x, y + h); c.lineTo(x, y + w / 2); c.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); c.lineTo(x + w, y + h); c.closePath();
+    c.fillStyle = fill; c.fill();
+}
+function glow(c, x, y, r, col) { circ(c, x, y, r, rg(c, x, y, 0, r, [[0, col], [1, 'rgba(255,220,140,0)']])); }
+// псевдослучайность для повторяемых узоров
+function prand(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+// ---------------------------------------------------------------------
+//  Пейзаж: небо, Альпы, лес
+// ---------------------------------------------------------------------
+function alpineSky(c, night = false) {
+    rect(c, 0, 0, 160, 100, night
+        ? lg(c, 0, 0, 0, 80, [[0, '#0f1630'], [1, '#3a2f4f']])
+        : lg(c, 0, 0, 0, 75, [[0, '#6fa8dc'], [0.7, '#cfe4f4'], [1, '#eef6fb']]));
+    if (!night) { ell(c, 30, 14, 12, 3, 'rgba(255,255,255,.7)'); ell(c, 40, 12, 8, 3.5, 'rgba(255,255,255,.8)'); ell(c, 120, 9, 10, 2.5, 'rgba(255,255,255,.6)'); }
+    const m = [[0, 64], [16, 36], [28, 46], [50, 20], [68, 42], [86, 28], [106, 46], [126, 24], [146, 40], [160, 32], [160, 72], [0, 72]];
+    poly(c, m, night ? '#2b2840' : lg(c, 0, 20, 0, 72, [[0, '#9aa9bd'], [1, '#71839a']]));
+    if (!night) [[16, 36], [50, 20], [86, 28], [126, 24]].forEach(([px, py]) =>
+        poly(c, [[px, py], [px - 6, py + 8], [px - 2.5, py + 6], [px, py + 9], [px + 3, py + 6], [px + 6, py + 8]], '#f5f8fc'));
+    poly(c, [[0, 78], [18, 70], [40, 74], [62, 68], [84, 73], [104, 69], [126, 72], [146, 67], [160, 71], [160, 100], [0, 100]], night ? '#1d2a22' : '#56743f');
+    for (let i = 0; i < 34; i++) {
+        const x = i * 4.9, y = 79 + prand(i) * 6, h = 6 + prand(i + 50) * 4;
+        poly(c, [[x - 2.5, y], [x, y - h], [x + 2.5, y]], night ? '#14201a' : (i % 3 ? '#2f4f2c' : '#3b5e33'));
+    }
+}
+
+function crag(c) {
+    poly(c, [[42, 100], [48, 86], [55, 77], [68, 73], [100, 71], [134, 71], [145, 75], [153, 87], [158, 100]],
+        lg(c, 0, 70, 0, 100, [[0, '#a89e8f'], [0.6, '#857b6d'], [1, '#5f574c']]));
+    line(c, [[52, 84], [62, 80], [76, 82]], 'rgba(0,0,0,.18)', 0.5);
+    line(c, [[96, 80], [112, 77], [130, 80]], 'rgba(0,0,0,.18)', 0.5);
+    line(c, [[60, 92], [80, 88], [98, 91]], 'rgba(0,0,0,.15)', 0.5);
+    line(c, [[120, 92], [140, 86], [150, 92]], 'rgba(0,0,0,.15)', 0.5);
+    for (let i = 0; i < 10; i++) { const x = 44 + i * 2.5, y = 94 - i * 0.6; poly(c, [[x - 2, y + 3], [x, y - 4], [x + 2, y + 3]], '#2f4f2c'); }
+    for (let i = 0; i < 6; i++) { const x = 146 + i * 2.6, y = 90 + i; poly(c, [[x - 2, y + 3], [x, y - 4], [x + 2, y + 3]], '#2f4f2c'); }
+}
+
+// ---------------------------------------------------------------------
+//  Замок в духе Нойшванштайна: 10 частей
+// ---------------------------------------------------------------------
+const STONE = '#ece7dd', SLATE = '#56677c', BRICK = '#b8694c', GOLD = '#e8c35a';
+const WIN = '#3a4653';
+const CASTLE_PARTS = [
+    c => { // 1. Фундамент на скале
+        poly(c, [[54, 78], [56, 67], [140, 67], [146, 78]], lg(c, 0, 67, 0, 78, [[0, '#ddd6c8'], [1, '#aea594']]));
+        for (let x = 61; x < 140; x += 7) line(c, [[x, 67.5], [x - 0.6, 77.5]], 'rgba(0,0,0,.14)', 0.4);
+        line(c, [[56, 67], [140, 67]], 'rgba(255,255,255,.7)', 0.5);
+    },
+    c => { // 2. Надвратная башня (красный кирпич)
+        rect(c, 52, 50, 18, 17, lg(c, 52, 0, 70, 0, [[0, '#cd8a6d'], [1, '#9e573d']]));
+        for (let y = 52; y < 67; y += 1.8) line(c, [[52.3, y], [69.7, y]], 'rgba(90,35,20,.16)', 0.25);
+        rect(c, 52, 49, 18, 1.5, '#f2ece1');
+        for (let x = 52.4; x < 70; x += 3) rect(c, x, 47.4, 1.8, 1.8, '#c47a5b');
+        cyl(c, 49, 45, 5, 22, BRICK); cyl(c, 68, 45, 5, 22, BRICK);
+        rect(c, 49, 52, 5, 0.8, '#f2ece1'); rect(c, 68, 52, 5, 0.8, '#f2ece1');
+        arch(c, 58, 56.5, 6, 10.5, '#2a211d'); line(c, [[58, 62], [64, 62]], 'rgba(0,0,0,.4)', 0.3);
+        arch(c, 54, 52.5, 1.8, 3, WIN); arch(c, 66.2, 52.5, 1.8, 3, WIN);
+    },
+    c => { // 3. Крепостные стены и Кемената
+        rect(c, 72, 55, 28, 12, lg(c, 0, 55, 0, 67, [[0, '#f4f0e8'], [1, '#d3ccbe']]));
+        for (let x = 72.4; x < 100; x += 3) rect(c, x, 53.4, 1.8, 1.8, '#e7e1d6');
+        rect(c, 74, 43, 12, 12, lg(c, 74, 0, 86, 0, [[0, '#f5f1ea'], [1, '#d7d0c3']]));
+        for (let x = 75.3; x < 86; x += 3.4) arch(c, x, 46, 1.8, 3.5, WIN);
+        for (let x = 88; x < 99; x += 3) arch(c, x, 58.5, 1.6, 3, WIN);
+    },
+    c => { // 4. Палас
+        rect(c, 100, 24, 26, 43, lg(c, 100, 0, 126, 0, [[0, '#faf7f1'], [1, '#e2dcd0']]));
+        poly(c, [[126, 24], [133, 27], [133, 67], [126, 67]], lg(c, 126, 0, 133, 0, [[0, '#cbc4b6'], [1, '#aea596']]));
+        rect(c, 100, 63, 26, 4, 'rgba(0,0,0,.06)');
+    },
+    c => { // 5. Окна, аркады и балкон
+        for (const y of [28, 36, 45, 54]) for (const x of [102.4, 108.4, 114.4, 120.4]) {
+            arch(c, x, y, 3, 5, WIN); line(c, [[x + 1.5, y + 1.3], [x + 1.5, y + 5]], 'rgba(255,255,255,.35)', 0.3);
+        }
+        rect(c, 100, 43, 26, 1.1, '#d6cdbc');
+        for (let x = 100.6; x < 126; x += 1.4) line(c, [[x, 41.4], [x, 43]], '#c9bfac', 0.3);
+        for (const y of [31, 41, 51, 59]) { arch(c, 128, y + 0.6, 1.2, 3, '#55606c'); arch(c, 130.6, y + 1.3, 1.2, 3, '#55606c'); }
+    },
+    c => { // 6. Квадратная башня
+        rect(c, 88, 28, 9, 39, lg(c, 88, 0, 97, 0, [[0, '#f7f3ec'], [1, '#d9d2c5']]));
+        for (let x = 88.2; x < 97; x += 2.4) rect(c, x, 26.5, 1.4, 1.6, '#ebe5da');
+        [33, 42, 51].forEach(y => arch(c, 91.6, y, 1.8, 4, WIN));
+    },
+    c => { // 7. Высокие башни: северная и лестничная
+        cyl(c, 136, 22, 9, 45, STONE);
+        [27, 36, 45, 54].forEach(y => arch(c, 139.6, y, 1.8, 4, WIN));
+        rect(c, 136, 30.5, 9, 0.6, 'rgba(0,0,0,.08)');
+        cyl(c, 95, 16, 4, 51, STONE);
+        for (let y = 22; y < 64; y += 7) rect(c, 96.5, y, 1, 2.4, WIN);
+    },
+    c => { // 8. Изящные башенки
+        cyl(c, 98.5, 18, 3, 7, '#f0ebe2'); cyl(c, 124.5, 18, 3, 7, '#f0ebe2');
+        cyl(c, 86.4, 21.5, 3, 6.5, '#f0ebe2'); cyl(c, 131.6, 22.5, 2.6, 6, '#f0ebe2');
+        cyl(c, 74.5, 38, 2.6, 6, '#f0ebe2');
+    },
+    c => { // 9. Крыши из синего сланца
+        poly(c, [[99, 24.5], [102.5, 11.5], [124, 11.5], [127, 24.5]], lg(c, 0, 11, 0, 25, [[0, '#76879c'], [1, '#3f4d5f']]));
+        poly(c, [[127, 24.5], [124, 11.5], [128.5, 13.5], [133.6, 27.2]], '#3a4656');
+        for (let y = 14; y < 24; y += 2.2) line(c, [[101 - (y - 14) * 0.2, y], [125.5 + (y - 14) * 0.25, y]], 'rgba(0,0,0,.13)', 0.25);
+        poly(c, [[109, 11.5], [110.5, 7], [112, 11.5]], '#4b5a6c'); poly(c, [[115, 11.5], [116.5, 7], [118, 11.5]], '#4b5a6c');
+        cone(c, 135, 22.5, 11, 15, SLATE); cone(c, 94.4, 16.5, 5.2, 11, SLATE);
+        cone(c, 98, 18.4, 4, 8, SLATE); cone(c, 124, 18.4, 4, 8, SLATE);
+        cone(c, 85.9, 21.9, 4, 7, SLATE); cone(c, 131.1, 22.8, 3.6, 6, SLATE); cone(c, 74, 38.4, 3.6, 6, SLATE);
+        poly(c, [[87.6, 28.3], [92.5, 19.5], [97.4, 28.3]], lg(c, 87.6, 0, 97.4, 0, [[0, '#7a8aa0'], [1, '#3a4758']]));
+        cone(c, 48.4, 45.4, 6.2, 7, SLATE); cone(c, 67.4, 45.4, 6.2, 7, SLATE);
+    },
+    c => { // 10. Золотые шпили, знамёна, огни
+        const tips = [[140.5, 7.5], [97, 5.5], [100, 10.4], [126, 10.4], [87.9, 14.9], [132.9, 16.8], [92.5, 19.5], [75.8, 32.4], [51.5, 38.4], [70.5, 38.4], [110.5, 7], [116.5, 7]];
+        tips.forEach(([x, y]) => { line(c, [[x, y], [x, y - 2.3]], GOLD, 0.55); circ(c, x, y - 2.6, 0.55, GOLD); });
+        line(c, [[140.5, 5], [140.5, -0.5]], '#ddd', 0.35);
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) rect(c, 140.6 + i * 2, 0 + j * 1.5, 2, 1.5, (i + j) % 2 ? '#ffffff' : '#2e7dd1');
+        for (const [x, y] of [[102.4, 54], [114.4, 54], [108.4, 45], [120.4, 36], [139.6, 45], [91.6, 42], [78.7, 46]]) {
+            glow(c, x + 1.5, y + 2.5, 4, 'rgba(255,214,120,.35)'); arch(c, x, y, x > 130 || x < 95 ? 1.8 : 3, x > 130 || x < 95 ? 4 : 5, '#ffd27a');
+        }
+    },
+];
+function castleFull(c) { crag(c); CASTLE_PARTS.forEach(p => p(c)); }
+function drawCastleChapter(c, built) {
+    alpineSky(c); crag(c);
+    drawLayers(c, CASTLE_PARTS, built);
+}
+// Общий принцип: построенное — ярко, следующий шаг — полупрозрачный, будущее — едва видно.
+function drawLayers(c, parts, built) {
+    for (let i = 0; i < parts.length; i++) {
+        if (i < built) { parts[i](c); continue; }
+        c.save(); c.globalAlpha = i === built ? 0.28 : 0.07; parts[i](c); c.restore();
+    }
+}
+
+// ---------------------------------------------------------------------
+//  Поле перед замком (армия, орудия, битва)
+// ---------------------------------------------------------------------
+function fieldScene(c, { smoke = 0, dusk = false } = {}) {
+    alpineSky(c);
+    if (dusk) rect(c, 0, 0, 160, 100, 'rgba(120,40,20,.18)');
+    c.save(); c.translate(70, 6); c.scale(0.58, 0.58); castleFull(c); c.restore();
+    poly(c, [[0, 66], [40, 63], [90, 66], [160, 62], [160, 100], [0, 100]], lg(c, 0, 62, 0, 100, [[0, '#7fa356'], [1, '#4f7a34']]));
+    for (let i = 0; i < 40; i++) line(c, [[prand(i) * 160, 70 + prand(i + 9) * 28], [prand(i) * 160 + 0.6, 68.5 + prand(i + 9) * 28]], 'rgba(40,70,25,.5)', 0.4);
+    for (let i = 0; i < smoke; i++) {
+        const x = 20 + prand(i + 3) * 120, y = 40 + prand(i + 7) * 30, r = 5 + prand(i + 11) * 6;
+        circ(c, x, y, r, 'rgba(200,200,200,.35)'); circ(c, x + r * 0.6, y - r * 0.4, r * 0.7, 'rgba(220,220,220,.3)');
+    }
+}
+
+// Солдат. (x, y) — точка между ступнями, s — масштаб (рост ≈ 12·s)
+function soldier(c, x, y, s, o = {}) {
+    const tunic = o.tunic || '#2e5aa8', skin = '#f1c7a1', metal = '#c9ced6';
+    c.save(); c.translate(x, y); c.scale(s, s);
+    if (o.horse) {
+        const hc = o.horseCol || '#6b4a2f';
+        ell(c, 0, -6, 6, 2.8, hc);
+        [-4, -2, 2.5, 4.5].forEach(lx => line(c, [[lx, -4], [lx, 0]], shade(hc, -0.3), 1));
+        line(c, [[4.5, -7.5], [7, -11]], hc, 2.2); ell(c, 7.6, -11.5, 2, 1.1, hc, 0.4);
+        line(c, [[-6, -6.5], [-8, -3]], '#3b2a1e', 0.8);
+        rect(c, -2, -9, 4, 1.2, o.cloth || tunic);
+        c.translate(0, -7);
+    } else {
+        line(c, [[-0.8, -4], [-1.1, 0]], '#3b3b3b', 1); line(c, [[0.8, -4], [1.1, 0]], '#3b3b3b', 1);
+    }
+    rr(c, -2, -9.2, 4, 5.6, 1, tunic);
+    rect(c, -2, -5.2, 4, 0.7, '#5b3b22');
+    if (o.armor) rr(c, -2, -9.2, 4, 4, 1, lg(c, -2, 0, 2, 0, [[0, '#9aa3ad'], [0.4, '#e7ebef'], [1, '#8a939d']]));
+    circ(c, 0, -10.8, 1.6, skin);
+    if (o.helmet === 'plume') { ell(c, 0, -11.8, 1.8, 1.1, metal); line(c, [[0, -12.6], [1.5, -14.8]], o.plume || '#c0392b', 0.9); }
+    else if (o.helmet === 'full') { rr(c, -1.8, -12.6, 3.6, 3.4, 1.2, lg(c, -2, 0, 2, 0, [[0, '#8f99a3'], [0.4, '#eef1f4'], [1, '#7d8792']])); line(c, [[-1, -10.8], [1.2, -10.8]], '#333', 0.3); }
+    else if (o.helmet === 'hat') { ell(c, 0, -12, 2.6, 0.7, '#2b2b2b'); rr(c, -1.3, -13.6, 2.6, 1.8, 0.6, '#2b2b2b'); }
+    else if (o.helmet !== 'none') ell(c, 0, -11.8, 1.8, 1.1, metal);
+    const hand = [2.4, -7];
+    line(c, [[1.6, -8.4], hand], tunic, 0.9);
+    switch (o.weapon) {
+        case 'spear': line(c, [[2.6, -1], [2.6, -17]], '#7a5a3a', 0.5); poly(c, [[2.1, -17], [2.6, -19], [3.1, -17]], metal); break;
+        case 'pike': line(c, [[2.6, -1], [2.6, -18]], '#7a5a3a', 0.5); poly(c, [[2.1, -17.6], [2.6, -19.6], [3.1, -17.6]], metal); poly(c, [[2.6, -16.6], [4.6, -15.8], [4.6, -14.6], [2.6, -15]], metal); break;
+        case 'fork': line(c, [[2.6, 0], [2.6, -15]], '#8a6a45', 0.5); line(c, [[1.6, -15], [1.6, -17], [2.6, -15], [2.6, -17.5], [2.6, -15], [3.6, -15], [3.6, -17]], '#777', 0.35); break;
+        case 'bow': c.beginPath(); c.arc(1.4, -8, 4.2, -1.1, 1.1); c.strokeStyle = '#6b4523'; c.lineWidth = 0.6; c.stroke(); line(c, [[3.4, -11.7], [3.4, -4.3]], '#ddd', 0.2); break;
+        case 'crossbow': line(c, [[1, -7.2], [5, -7.2]], '#6b4523', 0.8); line(c, [[4.4, -9], [4.4, -5.4]], '#555', 0.5); break;
+        case 'sword': line(c, [[2.4, -7], [4.6, -12]], '#dfe4ea', 0.6); line(c, [[1.8, -7.6], [3.2, -6.6]], GOLD, 0.5); break;
+        case 'musket': line(c, [[0, -5], [6, -9.5]], '#4a3420', 0.8); line(c, [[3.5, -7.6], [6.8, -10]], '#555', 0.5); break;
+        case 'banner': line(c, [[2.6, 0], [2.6, -19]], '#7a5a3a', 0.5); poly(c, [[2.6, -19], [8, -18], [7, -16], [8, -14], [2.6, -14.5]], o.flag || '#2e7dd1'); circ(c, 4.8, -16.5, 0.9, GOLD); break;
+        case 'drum': ell(c, 0, -5.5, 2.4, 1.6, '#c0392b'); ell(c, 0, -6.6, 2.4, 0.7, '#f5f0e6'); line(c, [[2.4, -7], [3.6, -8.6]], '#ddd', 0.3); break;
+        case 'lance': line(c, [[-1, -6], [9, -11]], '#d9c9a8', 0.6); poly(c, [[9, -11], [11, -11.8], [9.6, -10.2]], metal); break;
+    }
+    if (o.shield) { rr(c, -3.8, -8.6, 2.6, 3.8, 1, o.shield); circ(c, -2.5, -6.7, 0.5, GOLD); }
+    c.restore();
+}
+
+function cannon(c, x, y, s, o = {}) {
+    const len = o.len || 10, bore = o.bore || 2.2, ang = o.ang ?? -0.18, body = o.col || '#3a3f45';
+    c.save(); c.translate(x, y); c.scale(s, s);
+    poly(c, [[-6, -2.5], [4, -2.5], [6, -5.2], [-4, -5.2]], '#7a5536');
+    c.save(); c.translate(0, -5.5); c.rotate(ang);
+    rr(c, -len * 0.45, -bore / 2, len, bore, bore / 2, lg(c, 0, -bore, 0, bore, [[0, shade(body, 0.35)], [0.5, body], [1, shade(body, -0.4)]]));
+    rect(c, len * 0.55 - 0.8, -bore / 2 - 0.3, 0.8, bore + 0.6, shade(body, 0.2));
+    circ(c, -len * 0.45, 0, bore * 0.45, shade(body, -0.2));
+    c.restore();
+    const wr = o.wheel || 2.8;
+    circ(c, -1.5, -wr, wr, '#5a3d24'); circ(c, -1.5, -wr, wr * 0.7, '#7a5536');
+    for (let a = 0; a < 6; a++) line(c, [[-1.5, -wr], [-1.5 + Math.cos(a) * wr * 0.7, -wr + Math.sin(a) * wr * 0.7]], '#4a3220', 0.3);
+    circ(c, -1.5, -wr, 0.5, '#333');
+    c.restore();
+}
+function mortar(c, x, y, s) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    rr(c, -5, -3, 10, 3, 0.6, '#6d4a2e');
+    c.save(); c.translate(0, -4); c.rotate(-0.8);
+    rr(c, -2.6, -2.4, 6.5, 4.8, 1.5, lg(c, 0, -3, 0, 3, [[0, '#6c737b'], [1, '#2d3238']])); ell(c, 3.9, 0, 0.8, 2.4, '#1c1f23');
+    c.restore(); c.restore();
+}
+function barrels(c, x, y, s) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    [[-3.2, 0], [3.2, 0], [0, -5.6]].forEach(([bx, by]) => {
+        rr(c, bx - 2.8, by - 5.4, 5.6, 5.4, 1.4, lg(c, bx - 3, 0, bx + 3, 0, [[0, '#6b4424'], [0.4, '#a7743f'], [1, '#5a3a1f']]));
+        line(c, [[bx - 2.8, by - 4], [bx + 2.8, by - 4]], '#333', 0.35); line(c, [[bx - 2.8, by - 1.4], [bx + 2.8, by - 1.4]], '#333', 0.35);
+    });
+    c.fillStyle = '#222'; c.font = 'bold 2.6px Arial'; c.fillText('XXX', -4.4, -1.8);
+    c.restore();
+}
+function balls(c, x, y, s) {
+    const g = (bx, by) => circ(c, bx, by, 1.3 * s, rg(c, bx - 0.4 * s, by - 0.4 * s, 0, 1.4 * s, [[0, '#8a9097'], [1, '#202428']]));
+    for (let i = 0; i < 4; i++) g(x + (i - 1.5) * 2.5 * s, y - 1.3 * s);
+    for (let i = 0; i < 3; i++) g(x + (i - 1) * 2.5 * s, y - 3.4 * s);
+    for (let i = 0; i < 2; i++) g(x + (i - 0.5) * 2.5 * s, y - 5.5 * s);
+    g(x, y - 7.6 * s);
+}
+function gunRack(c, x, y, s, kind) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    rect(c, -6, -1.5, 12, 1.5, '#6d4a2e'); rect(c, -6, -10, 1, 10, '#6d4a2e'); rect(c, 5, -10, 1, 10, '#6d4a2e'); rect(c, -6, -9, 12, 1, '#6d4a2e');
+    for (let i = 0; i < 5; i++) {
+        const gx = -4 + i * 2.1;
+        line(c, [[gx, -1.5], [gx + 0.6, -12]], kind === 'arq' ? '#5d4128' : '#4a3420', 0.8);
+        line(c, [[gx + 0.4, -7], [gx + 0.65, -12.5]], '#666', 0.4);
+    }
+    c.restore();
+}
+
+// ---------------------------------------------------------------------
+//  Армия: 10 отрядов
+// ---------------------------------------------------------------------
+const SQUAD_SLOTS = [[18, 80], [48, 80], [78, 80], [108, 80], [138, 80], [18, 97], [48, 97], [78, 97], [108, 97], [138, 97]];
+function squad(n, gap, o, s = 1) { return (c, i) => { const [sx, sy] = SQUAD_SLOTS[i]; for (let k = 0; k < n; k++) soldier(c, sx + (k - (n - 1) / 2) * gap * s, sy - (k % 2) * 1.2, s * (sy > 90 ? 1.05 : 0.9), o); }; }
+const ARMY_SQUADS = [
+    squad(3, 7, { weapon: 'fork', tunic: '#7d6a4f', helmet: 'none' }),
+    squad(3, 7, { weapon: 'spear', tunic: '#2e5aa8', shield: '#2e5aa8' }),
+    squad(3, 7, { weapon: 'bow', tunic: '#2f7a3b', helmet: 'hat' }),
+    squad(3, 7, { weapon: 'sword', tunic: '#2e5aa8', shield: '#f1c40f' }),
+    squad(3, 7, { weapon: 'crossbow', tunic: '#5a4a8a' }),
+    squad(3, 7, { weapon: 'pike', tunic: '#a83232', helmet: 'plume', plume: '#fff' }),
+    squad(3, 7, { weapon: 'sword', tunic: '#2e5aa8', armor: true, helmet: 'full', shield: '#2e5aa8' }),
+    squad(2, 12, { horse: true, weapon: 'lance', armor: true, helmet: 'plume', cloth: '#2e5aa8', horseCol: '#e8e2d6' }),
+    squad(2, 9, { weapon: 'banner', tunic: '#2e5aa8', flag: '#2e7dd1' }),
+    squad(3, 7, { weapon: 'pike', tunic: '#f1c40f', armor: true, helmet: 'plume', plume: '#2e7dd1' }),
+];
+// Отряд 9 — знаменосец и барабанщик
+ARMY_SQUADS[8] = (c, i) => { const [sx, sy] = SQUAD_SLOTS[i]; const s = sy > 90 ? 1.05 : 0.9; soldier(c, sx - 5, sy, s, { weapon: 'banner', flag: '#2e7dd1' }); soldier(c, sx + 5, sy - 1, s, { weapon: 'drum', tunic: '#a83232', helmet: 'hat' }); };
+function drawArmyChapter(c, built) {
+    fieldScene(c);
+    for (let i = 0; i < ARMY_SQUADS.length; i++) {
+        if (i < built) { ARMY_SQUADS[i](c, i); continue; }
+        c.save(); c.globalAlpha = i === built ? 0.3 : 0.07; ARMY_SQUADS[i](c, i); c.restore();
+    }
+}
+
+// ---------------------------------------------------------------------
+//  Огнестрельные орудия: 10 позиций
+// ---------------------------------------------------------------------
+const GUN_PARTS = [
+    (c, [x, y]) => barrels(c, x, y, 1.1),
+    (c, [x, y]) => { balls(c, x - 5, y, 0.9); balls(c, x + 5, y, 0.9); },
+    (c, [x, y]) => cannon(c, x, y, 0.9, { len: 8, bore: 1.6, col: '#8a6d3b' }),
+    (c, [x, y]) => cannon(c, x, y, 1, { len: 14, bore: 1.8 }),
+    (c, [x, y]) => cannon(c, x, y, 1.1, { len: 11, bore: 3.6, wheel: 3.2 }),
+    (c, [x, y]) => { mortar(c, x - 5, y, 1); mortar(c, x + 6, y, 1); },
+    (c, [x, y]) => gunRack(c, x, y, 1, 'musket'),
+    (c, [x, y]) => gunRack(c, x, y, 1, 'arq'),
+    (c, [x, y]) => cannon(c, x, y, 1.3, { len: 15, bore: 3.2, col: '#b08d3c', wheel: 3.6 }),
+    (c, [x, y]) => { cannon(c, x - 8, y, 0.95, { len: 11 }); cannon(c, x + 8, y, 0.95, { len: 11 }); soldier(c, x, y, 1, { weapon: 'musket', helmet: 'hat', tunic: '#2e5aa8' }); },
+];
+function drawGunsChapter(c, built) {
+    fieldScene(c);
+    for (let i = 0; i < GUN_PARTS.length; i++) {
+        const pos = SQUAD_SLOTS[i];
+        if (i < built) { GUN_PARTS[i](c, pos); continue; }
+        c.save(); c.globalAlpha = i === built ? 0.3 : 0.07; GUN_PARTS[i](c, pos); c.restore();
+    }
+}
+
+// ---------------------------------------------------------------------
+//  Битва за замок: состояние зависит от этапа (0…10)
+// ---------------------------------------------------------------------
+function drawBattleChapter(c, b) {
+    const won = b >= 10;
+    fieldScene(c, { smoke: won ? 0 : 3 + b, dusk: !won });
+    // наша армия слева
+    const ours = [[14, 84], [24, 88], [10, 94], [22, 97], [34, 92], [40, 98]];
+    ours.forEach(([x, y], i) => soldier(c, x, y, 1, i % 3 === 0 ? { weapon: 'pike', armor: true, helmet: 'plume', plume: '#2e7dd1' } : i % 3 === 1 ? { weapon: 'musket', helmet: 'hat' } : { weapon: 'sword', shield: '#2e5aa8' }));
+    cannon(c, 48, 82, 1, { len: 11 });
+    if (b >= 5) soldier(c, 58, 90, 1.1, { horse: true, weapon: 'lance', armor: true, helmet: 'plume', cloth: '#2e5aa8', horseCol: '#e8e2d6' });
+    // осадная башня врага
+    if (b < 4) {
+        rect(c, 118, 48, 12, 30, lg(c, 118, 0, 130, 0, [[0, '#7a5a3a'], [1, '#4f3a25']]));
+        for (let y = 52; y < 78; y += 5) line(c, [[118, y], [130, y]], '#3a2a1a', 0.4);
+        circ(c, 120, 79, 2, '#3a2a1a'); circ(c, 128, 79, 2, '#3a2a1a');
+    } else if (b < 7) {
+        poly(c, [[118, 79], [121, 66], [127, 70], [131, 79]], '#2e2219');
+        for (let i = 0; i < 3; i++) poly(c, [[120 + i * 3, 70], [121.5 + i * 3, 62 - i * 2], [123 + i * 3, 70]], '#ff8a1a');
+    }
+    // враги справа, их становится меньше
+    const enemies = Math.round(16 * (1 - b / 10));
+    for (let i = 0; i < enemies; i++) {
+        const x = 152 - (i % 6) * 8 - (i > 5 ? 3 : 0), y = 84 + Math.floor(i / 6) * 6;
+        soldier(c, x, y, 0.95, { weapon: i % 4 === 0 ? 'banner' : i % 2 ? 'sword' : 'pike', tunic: '#7a1f1f', flag: '#1b1b1b', shield: i % 2 ? '#1b1b1b' : undefined, helmet: 'plume', plume: '#111' });
+    }
+    if (won) {
+        [[40, 20], [70, 14], [110, 18], [135, 26]].forEach(([x, y], k) => {
+            const col = ['#ffd54f', '#ff5252', '#40c4ff', '#b2ff59'][k];
+            for (let a = 0; a < 10; a++) line(c, [[x, y], [x + Math.cos(a * 0.63) * 6, y + Math.sin(a * 0.63) * 6]], col, 0.5);
+            circ(c, x, y, 1, '#fff');
+        });
+        soldier(c, 80, 96, 1.3, { weapon: 'banner', flag: '#2e7dd1', armor: true, helmet: 'plume' });
+    }
+}
+
+// ---------------------------------------------------------------------
+//  Логово дракона: 10 этапов
+// ---------------------------------------------------------------------
+function princess(c, x, y, s) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    poly(c, [[-4, 10], [4, 10], [1.3, 2], [-1.3, 2]], lg(c, -4, 0, 4, 0, [[0, '#ff6fa3'], [1, '#c2185b']]));
+    rr(c, -1.4, 1, 2.8, 2.6, 0.8, '#e91e63');
+    circ(c, 0, -0.3, 2.4, '#f7d2b6');
+    ell(c, 0, -1.5, 2.6, 1.6, '#f4c542'); line(c, [[-2.2, -0.5], [-2.6, 3]], '#f4c542', 1.2); line(c, [[2.2, -0.5], [2.6, 3]], '#f4c542', 1.2);
+    poly(c, [[-1.6, -2.6], [-1.6, -4.4], [-0.8, -3.4], [0, -4.8], [0.8, -3.4], [1.6, -4.4], [1.6, -2.6]], GOLD);
+    c.restore();
+}
+function drawDragonChapter(c, b) {
+    alpineSky(c, true);
+    for (let i = 0; i < 25; i++) circ(c, prand(i) * 160, prand(i + 40) * 40, 0.35, 'rgba(255,255,255,.8)');
+    circ(c, 28, 16, 6, '#f3efd6'); circ(c, 30.5, 14.5, 5.5, '#1a1d36');
+    poly(c, [[0, 88], [30, 84], [60, 86], [100, 82], [160, 86], [160, 100], [0, 100]], '#2b2420');
+    // башня-темница
+    cyl(c, 128, 26, 20, 62, '#6f6a72');
+    for (let x = 128; x < 148; x += 5) rect(c, x, 22, 3.4, 4, '#6f6a72');
+    for (let y = 30; y < 86; y += 6) line(c, [[128, y], [148, y]], 'rgba(0,0,0,.18)', 0.3);
+    arch(c, 134.5, 36, 7, 12, '#14121a');
+    if (b < 10) {
+        princess(c, 138, 42, 0.75);
+        line(c, [[134.5, 40], [141.5, 40]], '#555', 0.4); line(c, [[136.5, 37], [136.5, 48]], '#555', 0.4); line(c, [[139.5, 37], [139.5, 48]], '#555', 0.4);
+    } else {
+        arch(c, 133, 74, 9, 14, '#14121a');
+        princess(c, 116, 76, 1.05);
+        circ(c, 113.5, 63.5, 2, '#e53935'); circ(c, 117, 63.5, 2, '#e53935'); poly(c, [[111.7, 64.5], [118.8, 64.5], [115.2, 69]], '#e53935');
+    }
+    // лагерь героя и снаряжение
+    if (b >= 1) { poly(c, [[6, 88], [12, 76], [18, 88]], '#8d6e63'); line(c, [[12, 76], [12, 72]], '#555', 0.4); poly(c, [[12, 72], [16, 73], [12, 74]], '#2e7dd1'); glow(c, 24, 86, 5, 'rgba(255,170,60,.6)'); poly(c, [[22, 88], [24, 83], [26, 88]], '#ff9800'); }
+    if (b >= 2) { glow(c, 9, 94, 5, 'rgba(160,220,255,.6)'); line(c, [[5, 98], [13, 90]], '#e8eef4', 0.9); line(c, [[6, 93], [9, 96]], GOLD, 0.8); }
+    if (b >= 3) { rr(c, 15, 89, 7, 9, 2.5, lg(c, 15, 0, 22, 0, [[0, '#2e5aa8'], [1, '#1b3a75']])); poly(c, [[18.5, 91], [20.3, 93.5], [18.5, 96.5], [16.7, 93.5]], GOLD); }
+    if (b < 10) {
+        const G = '#3d8b40', D = '#1f5a24';
+        const body = rg(c, 62, 62, 2, 26, [[0, '#5fb35f'], [1, '#2a6b2e']]);
+        line(c, [[46, 74], [30, 84], [18, 70]], G, 5);
+        poly(c, [[14, 66], [20, 64], [18, 71]], D);
+        if (b < 6) poly(c, [[56, 60], [52, 16], [66, 30], [78, 22], [80, 34], [92, 30], [84, 58]], lg(c, 50, 16, 90, 60, [[0, '#2e7d32'], [1, '#14401a']]));
+        else { poly(c, [[52, 64], [30, 86], [42, 84], [48, 90], [66, 68]], '#4b6a4c'); line(c, [[40, 74], [52, 80]], '#e8e8e8', 1.2); }
+        ell(c, 64, 68, 25, 14, body);
+        ell(c, 66, 75, 17, 5, '#cfe3a5');
+        for (let i = 0; i < 7; i++) line(c, [[54 + i * 3, 71], [55 + i * 3, 79]], 'rgba(120,140,70,.5)', 0.3);
+        rect(c, 49, 77, 8, 11, G); rect(c, 72, 77, 8, 11, G);
+        if (b >= 5) { rect(c, 72, 81, 8, 3, '#eee'); line(c, [[73, 82.5], [79, 82.5]], '#c62828', 0.6); }
+        line(c, [[84, 62], [98, 42]], G, 9);
+        ell(c, 106, 39, 12, 7.5, rg(c, 104, 36, 1, 12, [[0, '#62b862'], [1, '#2c6e30']]), -0.12);
+        poly(c, [[98, 33], [93, 22], [102, 31]], '#f2ecd2');
+        if (b < 8) poly(c, [[104, 32], [102, 21], [108, 31]], '#f2ecd2'); else poly(c, [[104, 32], [103.5, 28], [106, 31]], '#f2ecd2');
+        circ(c, 108.5, 36.5, 2, '#ffeb3b'); rect(c, 108, 35.2, 1, 2.6, '#b71c1c');
+        line(c, [[110, 43], [117, 41]], '#1b3a1d', 0.6);
+        if (b >= 4) { line(c, [[54, 59], [58, 64], [55, 69]], '#0b220d', 1); line(c, [[70, 57], [74, 62], [71, 67], [74, 71]], '#0b220d', 1); }
+        if (b < 7) {
+            poly(c, [[116, 40], [127, 31], [124, 39], [133, 37], [125, 44], [131, 49], [117, 44]], lg(c, 116, 0, 133, 0, [[0, '#ffeb3b'], [0.5, '#ff9800'], [1, '#e64a19']]));
+            glow(c, 124, 40, 10, 'rgba(255,140,40,.35)');
+        } else [[119, 36, 2.5], [123, 32, 3.5], [128, 27, 4.5]].forEach(([x, y, r]) => circ(c, x, y, r, 'rgba(170,170,170,.55)'));
+        if (b >= 9) [[100, 26], [108, 23], [115, 27]].forEach(([x, y]) => { c.fillStyle = '#ffeb3b'; c.font = '6px Arial'; c.fillText('★', x, y); });
+    } else {
+        const G = '#3d8b40';
+        line(c, [[38, 90], [20, 92], [8, 88]], G, 4);
+        poly(c, [[48, 86], [32, 94], [62, 94]], '#4b6a4c');
+        ell(c, 58, 88, 26, 7, rg(c, 58, 86, 2, 26, [[0, '#5fb35f'], [1, '#2a6b2e']]));
+        line(c, [[82, 88], [96, 90]], G, 6); ell(c, 103, 90, 10, 5, G);
+        line(c, [[103, 87.5], [107, 91.5]], '#111', 0.5); line(c, [[107, 87.5], [103, 91.5]], '#111', 0.5);
+        soldier(c, 88, 84, 1.4, { weapon: 'banner', flag: '#2e7dd1', armor: true, helmet: 'full' });
+    }
+}
+// ---------------------------------------------------------------------
+//  ИНТЕРЬЕРЫ. Комната в перспективе: задняя стена x 22…138, y 0…62; пол y 62…100.
+// ---------------------------------------------------------------------
+const BACK = [[22, 0], [138, 0], [138, 62], [22, 62]];
+const LEFTW = [[0, 0], [22, 0], [22, 62], [0, 100]];
+const RIGHTW = [[138, 0], [160, 0], [160, 100], [138, 62]];
+const FLOOR = [[22, 62], [138, 62], [160, 100], [0, 100]];
+// точка пола: u — поперёк (0…1), v — в глубину (0 у стены, 1 у зрителя)
+const fp = (u, v) => [22 + 116 * u + (-22 - 116 * u + 160 * u) * v, 62 + 38 * v];
+
+function clipPoly(c, pts, fn) { c.save(); c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.clip(); fn(); c.restore(); }
+
+function roomShell(c) {   // голая комната: штукатурка и черновой пол
+    poly(c, BACK, '#a39b8f'); poly(c, LEFTW, '#8c8579'); poly(c, RIGHTW, '#857e72'); poly(c, FLOOR, '#7a6b5a');
+    clipPoly(c, BACK, () => {
+        for (let i = 0; i < 9; i++) { const x = 26 + prand(i) * 100, y = 6 + prand(i + 20) * 48; rr(c, x, y, 10 + prand(i + 5) * 10, 6 + prand(i + 8) * 5, 2, 'rgba(255,255,255,.07)'); }
+        for (let y = 40; y < 62; y += 4) for (let x = 24 + (y % 8 ? 0 : 4); x < 60; x += 8) rect(c, x, y, 7, 3.3, 'rgba(150,80,60,.35)');
+    });
+    clipPoly(c, FLOOR, () => { for (let i = 0; i <= 12; i++) line(c, [fp(i / 12, 0), fp(i / 12, 1)], 'rgba(0,0,0,.18)', 0.4); });
+    line(c, [[22, 62], [138, 62]], 'rgba(0,0,0,.25)', 0.5);
+}
+
+// Отделка стен
+function wallFinish(style, col, col2) {
+    return c => {
+        poly(c, BACK, col); poly(c, LEFTW, shade(col, -0.18)); poly(c, RIGHTW, shade(col, -0.26));
+        clipPoly(c, BACK, () => {
+            if (style === 'damask') for (let y = 4; y < 60; y += 7) for (let x = 25 + (y % 14 ? 3.5 : 0); x < 138; x += 7) poly(c, [[x, y - 1.6], [x + 1.3, y], [x, y + 1.6], [x - 1.3, y]], shade(col, 0.12));
+            if (style === 'stripe') for (let x = 22; x < 138; x += 6) rect(c, x, 0, 3, 62, shade(col, 0.1));
+            if (style === 'panel') {
+                rect(c, 22, 36, 116, 26, col2); for (let x = 25; x < 136; x += 14) { rr(c, x, 39, 11, 19, 1, shade(col2, 0.08)); rr(c, x + 1, 40, 9, 17, 1, shade(col2, -0.05)); }
+                rect(c, 22, 35, 116, 1.4, shade(col2, 0.2));
+            }
+            if (style === 'wood') { for (let x = 22; x < 138; x += 5) line(c, [[x, 0], [x, 62]], shade(col, -0.2), 0.4); }
+            if (style === 'tile') { for (let x = 22; x < 138; x += 5) line(c, [[x, 0], [x, 62]], 'rgba(255,255,255,.55)', 0.3); for (let y = 0; y < 62; y += 5) line(c, [[22, y], [138, y]], 'rgba(255,255,255,.55)', 0.3); rect(c, 22, 30, 116, 3, col2 || shade(col, -0.2)); }
+            if (style === 'stone') for (let y = 0; y < 62; y += 5) for (let x = 22 + (y % 10 ? 0 : 5); x < 138; x += 10) rr(c, x + 0.3, y + 0.3, 9.4, 4.4, 1, shade(col, (prand(x * y + 1) - 0.5) * 0.18));
+            if (style === 'glass') {
+                rect(c, 22, 0, 116, 62, lg(c, 0, 0, 0, 62, [[0, '#9fd3f5'], [1, '#e3f4fb']]));
+                ell(c, 50, 14, 10, 3, 'rgba(255,255,255,.8)'); poly(c, [[22, 52], [50, 40], [80, 50], [110, 38], [138, 50], [138, 62], [22, 62]], '#7cb36a');
+                for (let x = 22; x < 140; x += 14.5) rect(c, x - 0.6, 0, 1.2, 62, '#f3f3f3'); for (let y = 0; y < 62; y += 15.5) rect(c, 22, y - 0.6, 116, 1.2, '#f3f3f3');
+            }
+            if (style === 'mirror') {
+                for (let x = 24; x < 136; x += 19) { rr(c, x, 6, 16, 46, 2, GOLD); rr(c, x + 1, 7, 14, 44, 2, lg(c, x, 7, x + 14, 51, [[0, '#e9f1f7'], [0.5, '#b9c9d6'], [1, '#eef4f8']])); line(c, [[x + 3, 12], [x + 8, 6]], 'rgba(255,255,255,.7)', 0.6); }
+            }
+            if (style === 'outdoor') {
+                rect(c, 22, 0, 116, 34, lg(c, 0, 0, 0, 34, [[0, '#8ec5ef'], [1, '#d9eefa']]));
+                poly(c, [[22, 30], [50, 16], [70, 26], [96, 12], [120, 24], [138, 18], [138, 34], [22, 34]], '#8c9db3');
+                for (let y = 34; y < 62; y += 4) for (let x = 22 + (y % 8 ? 0 : 4); x < 138; x += 8) rr(c, x + 0.3, y + 0.3, 7.4, 3.4, 0.6, shade(col, (prand(x + y) - 0.5) * 0.2));
+            }
+        });
+        if (style !== 'glass' && style !== 'outdoor') { rect(c, 22, 0, 116, 2.2, shade(col, 0.25)); rect(c, 22, 59.5, 116, 2.5, shade(col2 || col, -0.35)); }
+    };
+}
+
+// Отделка пола
+function floorFinish(style, a, b) {
+    return c => {
+        poly(c, FLOOR, a);
+        clipPoly(c, FLOOR, () => {
+            const N = style === 'marble' ? 8 : style === 'soft' ? 6 : style === 'tile' ? 10 : 12, M = style === 'boards' || style === 'deck' ? 0 : 6;
+            if (style === 'marble' || style === 'tile' || style === 'soft' || style === 'parquet' || style === 'stone') {
+                for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+                    const v0 = Math.pow(j / M, 1.15), v1 = Math.pow((j + 1) / M, 1.15);
+                    const q = [fp(i / N, v0), fp((i + 1) / N, v0), fp((i + 1) / N, v1), fp(i / N, v1)];
+                    let col = (i + j) % 2 ? b : a;
+                    if (style === 'soft') col = ['#ff8a80', '#ffd180', '#80d8ff', '#b9f6ca', '#ea80fc'][(i + j * 2) % 5];
+                    if (style === 'stone') col = shade(a, (prand(i * 7 + j) - 0.5) * 0.25);
+                    poly(c, q, col, style === 'parquet' ? null : 'rgba(0,0,0,.18)', 0.25);
+                    if (style === 'parquet') { const [p0, , p2] = q; line(c, [p0, p2], 'rgba(0,0,0,.12)', 0.3); }
+                }
+            }
+            if (style === 'boards' || style === 'deck') for (let i = 0; i <= 16; i++) line(c, [fp(i / 16, 0), fp(i / 16, 1)], 'rgba(0,0,0,.25)', 0.35);
+            if (style === 'herringbone') for (let j = 0; j < 9; j++) { const y = 62 + 38 * (j / 9), h = 38 / 9; for (let x = -10; x < 170; x += 5) { line(c, [[x, y + h], [x + 2.5, y]], 'rgba(0,0,0,.2)', 0.35); line(c, [[x + 2.5, y], [x + 5, y + h]], 'rgba(255,255,255,.12)', 0.35); } }
+            rect(c, 0, 62, 160, 38, lg(c, 0, 62, 0, 100, [[0, 'rgba(0,0,0,.18)'], [1, 'rgba(255,255,255,.06)']]));
+        });
+    };
+}
+
+// ----- предметы (x, y — левый/центр и низ) -----
+const P = {
+    window(c, x, y, w, h, cur) {
+        rr(c, x - 1, y - 1, w + 2, h + 2, 1.5, '#f2ece0'); rect(c, x, y, w, h, lg(c, 0, y, 0, y + h, [[0, '#8fc6ee'], [1, '#d9eef8']]));
+        poly(c, [[x, y + h * 0.75], [x + w * 0.4, y + h * 0.55], [x + w, y + h * 0.7], [x + w, y + h], [x, y + h]], '#84b26e');
+        rect(c, x + w / 2 - 0.4, y, 0.8, h, '#f2ece0'); rect(c, x, y + h * 0.45, w, 0.8, '#f2ece0');
+        if (cur) { poly(c, [[x - 3, y - 2], [x + 3, y - 2], [x + 1, y + h + 2], [x - 4, y + h + 2]], cur); poly(c, [[x + w - 3, y - 2], [x + w + 3, y - 2], [x + w + 4, y + h + 2], [x + w - 1, y + h + 2]], cur); rect(c, x - 4, y - 3, w + 8, 1.6, GOLD); }
+    },
+    painting(c, x, y, w, h, kind = 'land') {
+        rr(c, x - 1.2, y - 1.2, w + 2.4, h + 2.4, 0.8, lg(c, x, y, x + w, y + h, [[0, '#f3d27a'], [1, '#a77d2a']]));
+        if (kind === 'portrait') { rect(c, x, y, w, h, '#3b2a20'); circ(c, x + w / 2, y + h * 0.38, w * 0.18, '#e8c4a0'); poly(c, [[x + w * 0.2, y + h], [x + w * 0.5, y + h * 0.55], [x + w * 0.8, y + h]], '#7a1f2b'); poly(c, [[x + w * 0.36, y + h * 0.2], [x + w * 0.5, y + h * 0.08], [x + w * 0.64, y + h * 0.2]], GOLD); }
+        else { rect(c, x, y, w, h, lg(c, 0, y, 0, y + h, [[0, '#8cc3e6'], [1, '#f2e6c8']])); poly(c, [[x, y + h * 0.7], [x + w * 0.35, y + h * 0.35], [x + w * 0.6, y + h * 0.6], [x + w * 0.8, y + h * 0.4], [x + w, y + h * 0.6], [x + w, y + h], [x, y + h]], '#6f8f5a'); }
+    },
+    chandelier(c, cx, y, w, lit = true) {
+        line(c, [[cx, 0], [cx, y - 3]], '#8a7a4a', 0.4);
+        ell(c, cx, y, w / 2, 1.6, GOLD); ell(c, cx, y - 2.2, w / 3.2, 1.2, GOLD);
+        for (let i = 0; i < 5; i++) { const x = cx - w / 2 + (w / 4) * i; rect(c, x - 0.4, y - 3.4, 0.8, 2, '#fff8e1'); if (lit) glow(c, x, y - 4, 2.4, 'rgba(255,230,150,.8)'); }
+        for (let i = 0; i < 7; i++) line(c, [[cx - w / 2.5 + i * w / 8, y + 1], [cx - w / 2.5 + i * w / 8, y + 3 + (i % 2)]], '#e0f2ff', 0.4);
+    },
+    sofa(c, x, y, w, h, col) {
+        rr(c, x, y - h, w, h * 0.6, 2, lg(c, 0, y - h, 0, y, [[0, shade(col, 0.15)], [1, shade(col, -0.15)]]));
+        rr(c, x + 1, y - h * 0.48, w - 2, h * 0.3, 1.5, shade(col, 0.08));
+        rr(c, x - 1.6, y - h * 0.7, 3.6, h * 0.62, 1.6, shade(col, -0.08)); rr(c, x + w - 2, y - h * 0.7, 3.6, h * 0.62, 1.6, shade(col, -0.08));
+        rect(c, x + 1, y - h * 0.2, w - 2, h * 0.14, shade(col, -0.25));
+        for (let i = 1; i < 3; i++) line(c, [[x + (w * i) / 3, y - h * 0.48], [x + (w * i) / 3, y - h * 0.2]], shade(col, -0.2), 0.35);
+        rect(c, x + 1, y - 1.2, 1, 1.2, '#4a3220'); rect(c, x + w - 2, y - 1.2, 1, 1.2, '#4a3220');
+    },
+    armchair(c, x, y, w, h, col) { P.sofa(c, x, y, w, h, col); },
+    chair(c, x, y, h, col, seat) {
+        rr(c, x, y - h, h * 0.5, h * 0.58, 1, col); rr(c, x + 0.6, y - h * 0.94, h * 0.5 - 1.2, h * 0.46, 1, seat || shade(col, 0.2));
+        rr(c, x - 0.3, y - h * 0.45, h * 0.62, h * 0.12, 0.6, seat || shade(col, 0.15));
+        line(c, [[x + 0.4, y - h * 0.35], [x + 0.4, y]], col, 0.7); line(c, [[x + h * 0.52, y - h * 0.35], [x + h * 0.52, y]], col, 0.7);
+    },
+    table(c, x, y, w, h, col, cloth) {
+        poly(c, [[x + 2, y - h], [x + w - 2, y - h], [x + w, y - h + 3], [x, y - h + 3]], shade(col, 0.15));
+        rect(c, x, y - h + 3, w, 1.4, col);
+        [[x + 1, 0], [x + w - 2, 0]].forEach(([lx]) => rect(c, lx, y - h + 4, 1.2, h - 4, shade(col, -0.2)));
+        if (cloth) { poly(c, [[x + 1.5, y - h], [x + w - 1.5, y - h], [x + w + 1, y - h + 3], [x + w + 1, y - h + 7], [x - 1, y - h + 7], [x - 1, y - h + 3]], cloth); }
+    },
+    rug(c, cx, cy, w, h, col, col2) { ell(c, cx, cy, w / 2, h / 2, col2 || shade(col, -0.2)); ell(c, cx, cy, w / 2 - 1.5, h / 2 - 1, col); ell(c, cx, cy, w / 4, h / 4, col2 || shade(col, 0.2)); },
+    runner(c, col) { poly(c, [[70, 62], [90, 62], [104, 100], [56, 100]], col); poly(c, [[71.5, 62], [88.5, 62], [101, 100], [59, 100]], null, GOLD, 0.6); },
+    bed(c, x, y, w, h, col, blanket, canopy) {
+        if (canopy) { rect(c, x - 1, y - h - 18, 1.6, h + 18, col); rect(c, x + w - 0.6, y - h - 18, 1.6, h + 18, col); rect(c, x - 2, y - h - 20, w + 4, 2.5, col); poly(c, [[x - 2, y - h - 17.5], [x + w / 2, y - h - 12], [x + w + 2, y - h - 17.5]], canopy); poly(c, [[x - 2, y - h - 17.5], [x + 2, y - h - 17.5], [x + 1, y - h + 6], [x - 3, y - h + 6]], canopy); }
+        rr(c, x - 1, y - h, 4, h, 1.2, shade(col, 0.1));
+        rect(c, x, y - h * 0.38, w, h * 0.3, col); rr(c, x + 2, y - h * 0.55, w - 3, h * 0.2, 1.5, '#fbf8f2');
+        ell(c, x + 6, y - h * 0.57, 4, 2, '#ffffff'); rr(c, x + w * 0.32, y - h * 0.58, w * 0.68 - 1, h * 0.26, 1.5, blanket);
+        rect(c, x + w * 0.32, y - h * 0.58, 1.2, h * 0.26, shade(blanket, 0.3));
+        rect(c, x + w - 1.6, y - h * 0.6, 1.6, h * 0.6, shade(col, -0.1)); rect(c, x + 0.5, y - h * 0.1, 1.2, h * 0.1, '#3b2a1e'); rect(c, x + w - 1.5, y - h * 0.1, 1.2, h * 0.1, '#3b2a1e');
+    },
+    wardrobe(c, x, y, w, h, col) {
+        rr(c, x, y - h, w, h, 0.8, lg(c, x, 0, x + w, 0, [[0, shade(col, 0.1)], [1, shade(col, -0.15)]])); rect(c, x - 0.8, y - h - 1.6, w + 1.6, 1.8, shade(col, 0.2));
+        rr(c, x + 1, y - h + 1.5, w / 2 - 1.5, h - 4, 0.6, shade(col, 0.06)); rr(c, x + w / 2 + 0.5, y - h + 1.5, w / 2 - 1.5, h - 4, 0.6, shade(col, 0.06));
+        circ(c, x + w / 2 - 1, y - h / 2, 0.5, GOLD); circ(c, x + w / 2 + 1, y - h / 2, 0.5, GOLD);
+    },
+    bookcase(c, x, y, w, h, col) {
+        rect(c, x, y - h, w, h, col); rect(c, x + 1, y - h + 1, w - 2, h - 2, shade(col, -0.35));
+        const rows = Math.floor((h - 2) / 6);
+        for (let r = 0; r < rows; r++) {
+            const by = y - h + 1 + r * 6;
+            let bx = x + 1.3; let i = 0;
+            while (bx < x + w - 2) { const bw = 1 + prand(r * 31 + i) * 1.2, bh = 3.6 + prand(r * 17 + i) * 1.6; rect(c, bx, by + 5.4 - bh, bw, bh, ['#8e2b2b', '#2b5a8e', '#2e6b3b', '#b08d3c', '#5a3a6b'][(r + i) % 5]); bx += bw + 0.25; i++; }
+            rect(c, x + 1, by + 5.4, w - 2, 0.6, col);
+        }
+    },
+    plant(c, x, y, h, pot, kind = 'bush', fruit) {
+        poly(c, [[x - 2.5, y - 5], [x + 2.5, y - 5], [x + 1.8, y], [x - 1.8, y]], pot || '#b5651d');
+        if (kind === 'palm') { line(c, [[x, y - 5], [x + 0.5, y - h]], '#8d6e4a', 1.2); for (let a = 0; a < 7; a++) { const ang = -Math.PI + a * (Math.PI / 6); line(c, [[x + 0.5, y - h], [x + 0.5 + Math.cos(ang) * h * 0.45, y - h + Math.sin(ang) * h * 0.25 + h * 0.12]], '#2e7d32', 1.4); } }
+        else if (kind === 'tree') { line(c, [[x, y - 5], [x, y - h * 0.6]], '#6d4c2f', 1); circ(c, x, y - h * 0.75, h * 0.3, '#3f8f3a'); circ(c, x - h * 0.15, y - h * 0.68, h * 0.2, '#4caf50'); if (fruit) for (let i = 0; i < 7; i++) circ(c, x + (prand(i) - 0.5) * h * 0.5, y - h * 0.75 + (prand(i + 5) - 0.5) * h * 0.4, 0.9, fruit); }
+        else if (kind === 'flowers') { for (let i = 0; i < 6; i++) { const fx = x + (i - 2.5) * 1.3, fy = y - h + prand(i) * 3; line(c, [[x, y - 5], [fx, fy]], '#3d8b40', 0.4); circ(c, fx, fy, 1.1, ['#e91e63', '#ffeb3b', '#ff5722', '#9c27b0', '#fff'][i % 5]); } }
+        else { circ(c, x, y - h * 0.65, h * 0.32, '#3d8b40'); circ(c, x - h * 0.2, y - h * 0.5, h * 0.22, '#2e7d32'); circ(c, x + h * 0.2, y - h * 0.52, h * 0.22, '#4caf50'); }
+    },
+    fireplace(c, x, y, w, h, col, fire = true) {
+        rect(c, x, y - h, w, h, lg(c, x, 0, x + w, 0, [[0, shade(col, 0.1)], [1, shade(col, -0.15)]])); rect(c, x - 1.5, y - h - 1.6, w + 3, 2, shade(col, 0.25));
+        arch(c, x + w * 0.2, y - h * 0.68, w * 0.6, h * 0.68, '#1f1612');
+        if (fire) { glow(c, x + w / 2, y - h * 0.22, w * 0.45, 'rgba(255,150,50,.6)'); poly(c, [[x + w * 0.32, y - 1], [x + w * 0.42, y - h * 0.45], [x + w * 0.5, y - h * 0.25], [x + w * 0.58, y - h * 0.5], [x + w * 0.68, y - 1]], '#ff9800'); poly(c, [[x + w * 0.4, y - 1], [x + w * 0.5, y - h * 0.3], [x + w * 0.6, y - 1]], '#ffeb3b'); }
+        rect(c, x + w * 0.25, y - 1.4, w * 0.5, 1.4, '#5d4037');
+    },
+    floorLamp(c, x, y, h, shadeCol) { line(c, [[x, y], [x, y - h + 4]], '#5a4a3a', 0.6); ell(c, x, y, 2.2, 0.7, '#5a4a3a'); glow(c, x, y - h + 2, 7, 'rgba(255,225,150,.45)'); poly(c, [[x - 2.2, y - h + 4.5], [x + 2.2, y - h + 4.5], [x + 1.4, y - h], [x - 1.4, y - h]], shadeCol); },
+    grandPiano(c, x, y, w) {
+        const h = w * 0.55;
+        poly(c, [[x, y - h * 0.55], [x + w * 0.62, y - h * 0.55], [x + w, y - h * 0.62], [x + w, y - h * 0.4], [x, y - h * 0.32]], lg(c, 0, y - h, 0, y, [[0, '#3a3a3a'], [1, '#0d0d0d']]));
+        poly(c, [[x + 1, y - h * 0.56], [x + w * 0.65, y - h * 0.58], [x + w * 0.35, y - h * 1.2]], '#1a1a1a'); line(c, [[x + w * 0.35, y - h * 1.2], [x + w * 0.42, y - h * 0.58]], '#777', 0.3);
+        rect(c, x - 0.5, y - h * 0.38, w * 0.4, 1.4, '#f5f5f5'); for (let i = 0; i < 9; i++) rect(c, x + i * w * 0.045, y - h * 0.38, 0.4, 0.8, '#111');
+        [[x + 1, 0], [x + w * 0.55, 0], [x + w - 2, 0]].forEach(([lx]) => rect(c, lx, y - h * 0.33, 1.2, h * 0.33, '#111'));
+        line(c, [[x + 3, y - h * 0.5], [x + w * 0.55, y - h * 0.52]], 'rgba(255,255,255,.35)', 0.4);
+        rr(c, x - 7, y - 4.2, 6, 1.6, 0.6, '#222'); rect(c, x - 6.5, y - 2.8, 0.8, 2.8, '#222'); rect(c, x - 2, y - 2.8, 0.8, 2.8, '#222');
+    },
+    harp(c, x, y, h) {
+        line(c, [[x, y], [x, y - h]], '#b8902f', 1.2);
+        c.beginPath(); c.moveTo(x, y - h); c.quadraticCurveTo(x + h * 0.35, y - h * 0.95, x + h * 0.45, y - h * 0.6); c.strokeStyle = GOLD; c.lineWidth = 1.2; c.stroke();
+        line(c, [[x + h * 0.45, y - h * 0.6], [x + 1, y - 2]], '#c49a3a', 1.6);
+        for (let i = 1; i < 8; i++) { const t = i / 8; line(c, [[x, y - h + h * 0.08 * i + 2], [x + h * 0.45 * (1 - t) + 1, y - h * 0.6 + (h * 0.58) * t]], 'rgba(255,255,240,.85)', 0.2); }
+        ell(c, x + 1.5, y - 0.6, 3, 0.9, '#8a6d2a');
+    },
+    cello(c, x, y, h) {
+        line(c, [[x, y], [x, y - 2]], '#555', 0.4);
+        ell(c, x, y - h * 0.25, h * 0.17, h * 0.17, lg(c, x - 3, 0, x + 3, 0, [[0, '#6e3416'], [0.5, '#b5652a'], [1, '#5a2a12']]));
+        ell(c, x, y - h * 0.5, h * 0.13, h * 0.14, lg(c, x - 3, 0, x + 3, 0, [[0, '#6e3416'], [0.5, '#b5652a'], [1, '#5a2a12']]));
+        line(c, [[x, y - h * 0.55], [x, y - h]], '#2b1b10', 0.9); circ(c, x, y - h, 0.8, '#2b1b10');
+        line(c, [[x - 0.6, y - h * 0.18], [x - 0.6, y - h * 0.62]], 'rgba(255,255,255,.6)', 0.15); line(c, [[x + 0.6, y - h * 0.18], [x + 0.6, y - h * 0.62]], 'rgba(255,255,255,.6)', 0.15);
+        line(c, [[x - h * 0.3, y - h * 0.15], [x + h * 0.25, y - h * 0.45]], '#c9a26a', 0.4);
+    },
+    stage(c, x, y, w, h) {
+        poly(c, [[x + 3, y - h], [x + w - 3, y - h], [x + w, y - h + 6], [x, y - h + 6]], lg(c, 0, y - h, 0, y - h + 6, [[0, '#a8743e'], [1, '#c98f50']]));
+        rect(c, x, y - h + 6, w, h - 6, '#6b4423'); for (let i = 1; i < 6; i++) line(c, [[x + (w * i) / 6, y - h + 6], [x + (w * i) / 6, y]], 'rgba(0,0,0,.25)', 0.3);
+        poly(c, [[24, 0], [36, 0], [30, 40], [24, 44]], lg(c, 24, 0, 36, 0, [[0, '#7b1020'], [1, '#c2283c']])); poly(c, [[124, 0], [136, 0], [136, 44], [130, 40]], lg(c, 124, 0, 136, 0, [[0, '#c2283c'], [1, '#7b1020']]));
+        rect(c, 22, 0, 116, 4, '#8f1426'); for (let x2 = 24; x2 < 138; x2 += 6) ell(c, x2 + 3, 4, 3, 1.6, '#8f1426');
+    },
+    chairsRow(c, x, y, n, gap, col, h = 9) { for (let i = 0; i < n; i++) P.chair(c, x + i * gap, y, h, col, '#b71c1c'); },
+    stove(c, x, y, w, h) {
+        rr(c, x, y - h, w, h, 0.8, lg(c, x, 0, x + w, 0, [[0, '#d9dde1'], [1, '#9aa1a8']])); rect(c, x - 0.5, y - h - 1, w + 1, 1.4, '#3a3f45');
+        [0.25, 0.7].forEach(t => ell(c, x + w * t, y - h - 0.6, w * 0.14, 0.5, '#111'));
+        rr(c, x + 1.5, y - h + 4, w - 3, h - 7, 1, '#2b2f33'); rect(c, x + 2.5, y - h + 5.5, w - 5, h - 10, 'rgba(255,140,50,.35)'); rect(c, x + 2, y - h + 2.2, w - 4, 0.8, '#bbb');
+        for (let i = 0; i < 4; i++) circ(c, x + 2 + i * (w - 4) / 3, y - h + 1.2, 0.5, '#333');
+    },
+    fridge(c, x, y, w, h) { rr(c, x, y - h, w, h, 1.4, lg(c, x, 0, x + w, 0, [[0, '#f4f6f8'], [1, '#c4cbd2']])); line(c, [[x, y - h * 0.62], [x + w, y - h * 0.62]], '#9aa3ab', 0.4); rect(c, x + w - 2, y - h + 3, 0.8, h * 0.25, '#888'); rect(c, x + w - 2, y - h * 0.55, 0.8, h * 0.3, '#888'); },
+    counter(c, x, y, w, h, col, top = '#e0d6c4') {
+        rect(c, x, y - h, w, h, col); rect(c, x - 0.6, y - h - 1.4, w + 1.2, 1.6, top);
+        const n = Math.max(2, Math.round(w / 8)); for (let i = 0; i < n; i++) { rr(c, x + 0.7 + (i * w) / n, y - h + 1.2, w / n - 1.4, h - 2.4, 0.6, shade(col, 0.08)); rect(c, x + (i + 0.5) * w / n - 0.8, y - h + 2.5, 1.6, 0.5, '#c9b88a'); }
+    },
+    upperCabinets(c, x, y, w, h, col) { rect(c, x, y, w, h, col); const n = Math.round(w / 8); for (let i = 0; i < n; i++) { rr(c, x + 0.6 + (i * w) / n, y + 0.8, w / n - 1.2, h - 1.6, 0.6, shade(col, 0.1)); rect(c, x + (i + 0.5) * w / n - 0.3, y + h - 3, 0.6, 1.6, '#c9b88a'); } },
+    sink(c, x, y) { ell(c, x, y, 4, 1.1, '#9fb2c2'); line(c, [[x + 2, y - 1], [x + 2, y - 4], [x, y - 4.5]], '#bfc6cc', 0.8); },
+    pans(c, x, y, n) { line(c, [[x - 2, y], [x + n * 6, y]], '#7a5a3a', 0.7); for (let i = 0; i < n; i++) { const px = x + i * 6 + 1; line(c, [[px, y], [px, y + 3]], '#555', 0.3); circ(c, px, y + 5.5, 2.4 - (i % 2) * 0.5, lg(c, px - 2, 0, px + 2, 0, [[0, '#d47a3d'], [0.5, '#f0a46a'], [1, '#a4532a']])); } },
+    washer(c, x, y, w, col = '#f4f6f8', door = '#5aa3d6') {
+        rr(c, x, y - w * 1.15, w, w * 1.15, 1, lg(c, x, 0, x + w, 0, [[0, col], [1, shade(col, -0.2)]])); rect(c, x + 1, y - w * 1.08, w - 2, w * 0.14, shade(col, -0.08));
+        circ(c, x + w * 0.75, y - w * 1.01, 0.6, '#5aa36a'); circ(c, x + w / 2, y - w * 0.48, w * 0.32, '#9aa3ab'); circ(c, x + w / 2, y - w * 0.48, w * 0.25, rg(c, x + w / 2 - 1, y - w * 0.55, 0, w * 0.25, [[0, '#cfe9f8'], [1, door]]));
+    },
+    rack(c, x, y, w, h, items) {
+        rect(c, x, y - h, 0.8, h, '#8a8f95'); rect(c, x + w - 0.8, y - h, 0.8, h, '#8a8f95');
+        for (let s = 0; s < 4; s++) { const sy = y - 1 - s * (h / 4); rect(c, x, sy, w, 0.8, '#8a8f95'); for (let i = 0; i < Math.floor(w / 4); i++) rr(c, x + 0.8 + i * 4, sy - 3.2, 3.2, 3.2, 0.4, items[(s + i) % items.length]); }
+    },
+    basket(c, x, y, w, col = '#c8a165') { poly(c, [[x, y - w * 0.7], [x + w, y - w * 0.7], [x + w * 0.88, y], [x + w * 0.12, y]], col); for (let i = 1; i < 4; i++) line(c, [[x + w * 0.05, y - (w * 0.7 * i) / 4], [x + w * 0.95, y - (w * 0.7 * i) / 4]], shade(col, -0.25), 0.3); rr(c, x + w * 0.15, y - w * 0.85, w * 0.7, w * 0.25, 1, '#f5f5f5'); },
+    ironingBoard(c, x, y) { ell(c, x, y - 7, 9, 1.4, '#7fb3d5'); rect(c, x - 9, y - 7, 18, 0.6, '#5a89a8'); line(c, [[x - 4, y], [x + 3, y - 7]], '#888', 0.5); line(c, [[x + 4, y], [x - 3, y - 7]], '#888', 0.5); poly(c, [[x + 3, y - 8.4], [x + 7, y - 8.4], [x + 8, y - 9.6], [x + 4, y - 10]], '#eee'); },
+    clothesRack(c, x, y, w) { line(c, [[x, y], [x, y - 14]], '#999', 0.6); line(c, [[x + w, y], [x + w, y - 14]], '#999', 0.6); line(c, [[x, y - 14], [x + w, y - 14]], '#999', 0.6); for (let i = 0; i < 4; i++) { const cx = x + 2.5 + i * (w - 4) / 3; line(c, [[cx, y - 14], [cx, y - 13]], '#666', 0.3); poly(c, [[cx - 2, y - 13], [cx + 2, y - 13], [cx + 1.6, y - 6], [cx - 1.6, y - 6]], ['#e57373', '#64b5f6', '#fff176', '#81c784'][i]); } },
+    bbq(c, x, y) { line(c, [[x - 3, y], [x - 1, y - 6]], '#333', 0.6); line(c, [[x + 3, y], [x + 1, y - 6]], '#333', 0.6); c.beginPath(); c.arc(x, y - 7, 4.5, 0, Math.PI); c.fillStyle = '#222'; c.fill(); rect(c, x - 4.8, y - 7.4, 9.6, 0.8, '#666'); c.beginPath(); c.arc(x, y - 7.4, 4.3, Math.PI, TAU); c.fillStyle = '#2b2b2b'; c.fill(); glow(c, x, y - 7.5, 4, 'rgba(255,120,40,.5)'); [[x - 1, y - 13], [x + 1, y - 17], [x - 0.5, y - 21]].forEach(([sx, sy], i) => circ(c, sx, sy, 1.6 + i * 0.6, 'rgba(200,200,200,.5)')); },
+    parasol(c, x, y, h, col) { line(c, [[x, y], [x, y - h]], '#ddd', 0.6); poly(c, [[x - 12, y - h + 4], [x, y - h - 2], [x + 12, y - h + 4]], col); for (let i = -12; i < 12; i += 4) poly(c, [[x + i, y - h + 4], [x + i + 2, y - h + 5.5], [x + i + 4, y - h + 4]], shade(col, -0.15)); },
+    lights(c, x1, x2, y) { c.beginPath(); c.moveTo(x1, y); c.quadraticCurveTo((x1 + x2) / 2, y + 7, x2, y); c.strokeStyle = '#333'; c.lineWidth = 0.3; c.stroke(); for (let i = 0; i <= 10; i++) { const t = i / 10, bx = x1 + (x2 - x1) * t, by = y + 7 * 2 * t * (1 - t); glow(c, bx, by + 1, 2.4, 'rgba(255,220,120,.7)'); circ(c, bx, by + 1, 0.6, '#fff3b0'); } },
+    deckchair(c, x, y, col) { line(c, [[x, y], [x + 4, y - 6]], '#8d6e4a', 0.7); line(c, [[x + 9, y], [x + 4, y - 6]], '#8d6e4a', 0.7); poly(c, [[x + 1, y - 4], [x + 12, y - 4], [x + 15, y - 10], [x + 13, y - 10], [x + 10.6, y - 5.4], [x + 1.5, y - 5.4]], col); },
+    firepit(c, x, y) { ell(c, x, y - 1.5, 6, 2, '#5d5d5d'); ell(c, x, y - 2.2, 4.8, 1.3, '#2a2a2a'); glow(c, x, y - 5, 7, 'rgba(255,140,40,.55)'); poly(c, [[x - 3, y - 2.4], [x - 1, y - 8], [x, y - 5], [x + 1.5, y - 9], [x + 3, y - 2.4]], '#ff9800'); },
+    fountain(c, x, y, w) { ell(c, x, y - 2, w / 2, w * 0.13, '#cfd6dc'); ell(c, x, y - 2.6, w / 2 - 1.5, w * 0.1, '#7cc1e8'); rect(c, x - 1, y - 10, 2, 8, '#d8dee3'); ell(c, x, y - 10, w / 4, 1.2, '#cfd6dc'); for (let i = -3; i <= 3; i += 2) { c.beginPath(); c.moveTo(x, y - 13); c.quadraticCurveTo(x + i * 1.5, y - 16, x + i * 2.2, y - 10); c.strokeStyle = 'rgba(160,215,245,.9)'; c.lineWidth = 0.5; c.stroke(); } },
+    birdcage(c, x, y) { line(c, [[x, 0], [x, y - 12]], '#8a7a4a', 0.3); c.beginPath(); c.arc(x, y - 7, 4, Math.PI, 0); c.lineTo(x + 4, y); c.lineTo(x - 4, y); c.closePath(); c.strokeStyle = GOLD; c.lineWidth = 0.5; c.stroke(); for (let i = -3; i <= 3; i += 1.5) line(c, [[x + i, y - 7 - Math.sqrt(16 - i * i) * 0.9], [x + i, y]], GOLD, 0.25); ell(c, x, y - 3, 1.5, 1.1, '#fdd835'); circ(c, x + 1.2, y - 4, 0.8, '#fdd835'); },
+    rockingHorse(c, x, y) { c.beginPath(); c.arc(x, y - 14, 14, Math.PI * 0.32, Math.PI * 0.68); c.strokeStyle = '#8d5a2b'; c.lineWidth = 1; c.stroke(); line(c, [[x - 4, y - 1.5], [x - 3, y - 6]], '#c0392b', 0.8); line(c, [[x + 4, y - 1.5], [x + 3, y - 6]], '#c0392b', 0.8); ell(c, x, y - 7.5, 5, 2.2, '#f5f0e6'); line(c, [[x + 4, y - 8], [x + 6, y - 12]], '#f5f0e6', 2); ell(c, x + 7, y - 12.5, 2, 1.2, '#f5f0e6', 0.3); line(c, [[x + 4.5, y - 11], [x + 5.5, y - 13.5]], '#e67e22', 0.8); rect(c, x - 2, y - 10, 3, 1, '#c0392b'); },
+    toyBox(c, x, y, w, h) { rr(c, x, y - h, w, h, 1, '#4fc3f7'); rect(c, x, y - h, w, 2, '#0288d1'); circ(c, x + w * 0.3, y - h - 1.5, 2, '#e53935'); rr(c, x + w * 0.55, y - h - 4, 3, 4, 0.5, '#fdd835'); poly(c, [[x + w * 0.8, y - h], [x + w * 0.9, y - h - 5], [x + w, y - h]], '#66bb6a'); },
+    dollhouse(c, x, y, w, h) { rect(c, x, y - h * 0.7, w, h * 0.7, '#ffccbc'); poly(c, [[x - 1, y - h * 0.7], [x + w / 2, y - h], [x + w + 1, y - h * 0.7]], '#e57373'); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) rect(c, x + 1.5 + i * (w / 2), y - h * 0.65 + j * (h * 0.32), w / 2 - 3, h * 0.25, '#81d4fa'); rect(c, x + w / 2 - 1.2, y - 3.5, 2.4, 3.5, '#8d6e63'); },
+    toyBalls(c, x, y) { [['#e53935', 0, 2.4], ['#1e88e5', 5, 2], ['#fdd835', 2.5, 1.6]].forEach(([col, dx, r]) => { circ(c, x + dx, y - r, r, col); line(c, [[x + dx - r, y - r], [x + dx + r, y - r]], 'rgba(255,255,255,.6)', 0.4); }); },
+    balloons(c, x, y) { [['#e53935', -3, 0], ['#fdd835', 0, -3], ['#1e88e5', 3, -1], ['#8e24aa', 1, 2]].forEach(([col, dx, dy]) => { line(c, [[x + dx, y + dy + 3], [x, y + 16]], '#aaa', 0.2); ell(c, x + dx, y + dy, 2, 2.6, col); }); },
+    desk(c, x, y, w, h, col) {
+        poly(c, [[x + 2, y - h], [x + w - 2, y - h], [x + w, y - h + 3], [x, y - h + 3]], shade(col, 0.15));
+        rect(c, x, y - h + 3, w, h - 3, col); rr(c, x + w * 0.35, y - h + 4, w * 0.3, h - 4, 0.4, shade(col, -0.35));
+        [[x + 1, 1], [x + w * 0.67, 1]].forEach(([dx]) => { for (let i = 0; i < 3; i++) { rr(c, dx, y - h + 4 + i * ((h - 5) / 3), w * 0.3, (h - 5) / 3 - 0.6, 0.4, shade(col, 0.06)); circ(c, dx + w * 0.15, y - h + 5.5 + i * ((h - 5) / 3), 0.4, GOLD); } });
+    },
+    globe(c, x, y) { line(c, [[x, y], [x, y - 6]], '#6d4c2f', 0.8); ell(c, x, y, 2.4, 0.6, '#6d4c2f'); circ(c, x, y - 10, 4, '#4f9bd3'); poly(c, [[x - 2, y - 12], [x + 1, y - 13], [x + 2, y - 10], [x - 1, y - 8]], '#7cb342'); c.beginPath(); c.arc(x, y - 10, 5, -2.4, 1); c.strokeStyle = GOLD; c.lineWidth = 0.5; c.stroke(); },
+    parchmentMap(c, x, y, w, h) { rect(c, x, y, w, h, '#ecd9a8'); poly(c, [[x + 3, y + 4], [x + 9, y + 2], [x + 14, y + 6], [x + 12, y + 11], [x + 5, y + 12]], '#a5c48a'); poly(c, [[x + 15, y + 5], [x + 21, y + 4], [x + 22, y + 9], [x + 17, y + 10]], '#a5c48a'); line(c, [[x + 6, y + 8], [x + 18, y + 7]], '#b71c1c', 0.3); circ(c, x + 18, y + 7, 0.7, '#b71c1c'); rect(c, x - 0.8, y - 0.6, w + 1.6, 1, '#7a5a3a'); rect(c, x - 0.8, y + h - 0.4, w + 1.6, 1, '#7a5a3a'); },
+    deskLamp(c, x, y) { ell(c, x, y, 1.6, 0.5, '#2e5a3a'); line(c, [[x, y], [x + 1, y - 4]], '#c9a227', 0.5); poly(c, [[x - 1.5, y - 4], [x + 3.5, y - 4], [x + 2.5, y - 6.5], [x - 0.5, y - 6.5]], '#2e7d32'); glow(c, x + 1, y - 3, 4, 'rgba(255,230,150,.5)'); },
+    chest(c, x, y, w, h, col = '#8d5a2b') { rr(c, x, y - h, w, h, 1, col); c.beginPath(); c.moveTo(x, y - h * 0.7); c.quadraticCurveTo(x + w / 2, y - h * 1.35, x + w, y - h * 0.7); c.lineTo(x + w, y - h); c.fillStyle = shade(col, 0.12); c.fill(); rect(c, x + w * 0.2, y - h * 1.08, 1, h * 1.08, '#c9a227'); rect(c, x + w * 0.75, y - h * 1.08, 1, h * 1.08, '#c9a227'); rr(c, x + w / 2 - 1.2, y - h * 0.75, 2.4, 2.4, 0.4, GOLD); },
+    clock(c, x, y, h) { rr(c, x - 3, y - h, 6, h, 1, '#6d4c2f'); poly(c, [[x - 3.4, y - h], [x, y - h - 2.5], [x + 3.4, y - h]], '#5a3d24'); circ(c, x, y - h + 4, 2.4, '#fdf6e3'); line(c, [[x, y - h + 4], [x, y - h + 2.4]], '#222', 0.3); line(c, [[x, y - h + 4], [x + 1.2, y - h + 4]], '#222', 0.3); rect(c, x - 1.6, y - h + 8, 3.2, h * 0.45, '#2b1d12'); line(c, [[x, y - h + 8], [x + 0.8, y - h + 8 + h * 0.35]], GOLD, 0.4); circ(c, x + 0.8, y - h + 8 + h * 0.35, 0.9, GOLD); },
+    armor(c, x, y, h) { rect(c, x - 3, y - 1, 6, 1, '#5d4037'); const s = h / 14; soldier(c, x, y - 1, s, { armor: true, helmet: 'full', tunic: '#9aa3ad', weapon: 'pike', shield: '#8e1b1b' }); },
+    columns(c, xs, col = '#efe9dc') { xs.forEach(x => { rect(c, x - 2.5, 3, 5, 57, lg(c, x - 2.5, 0, x + 2.5, 0, [[0, shade(col, -0.2)], [0.4, shade(col, 0.15)], [1, shade(col, -0.3)]])); rect(c, x - 3.5, 1, 7, 2.4, shade(col, -0.05)); rect(c, x - 3.5, 59, 7, 2.6, shade(col, -0.1)); for (let i = -1.5; i <= 1.5; i += 1) line(c, [[x + i, 4], [x + i, 58]], 'rgba(0,0,0,.08)', 0.25); }); },
+    staircase(c, cx, y, w, h, carpet) {
+        for (let i = 0; i < 9; i++) { const sy = y - i * (h / 9), sw = w - i * 3; rect(c, cx - sw / 2, sy - h / 9, sw, h / 9, i % 2 ? '#e9e3d6' : '#ded7c8'); }
+        poly(c, [[cx - 5, y], [cx + 5, y], [cx + 3.5, y - h], [cx - 3.5, y - h]], carpet);
+        line(c, [[cx - w / 2, y - 2], [cx - w / 2 + 13.5, y - h + 2]], GOLD, 0.7); line(c, [[cx + w / 2, y - 2], [cx + w / 2 - 13.5, y - h + 2]], GOLD, 0.7);
+    },
+    vase(c, x, y, h, col = '#3f6fb5', flowers = true) { c.beginPath(); c.moveTo(x - 1.5, y); c.quadraticCurveTo(x - 4, y - h * 0.5, x - 1.2, y - h); c.lineTo(x + 1.2, y - h); c.quadraticCurveTo(x + 4, y - h * 0.5, x + 1.5, y); c.closePath(); c.fillStyle = lg(c, x - 3, 0, x + 3, 0, [[0, shade(col, -0.2)], [0.4, shade(col, 0.3)], [1, shade(col, -0.3)]]); c.fill(); if (flowers) for (let i = 0; i < 6; i++) { const fx = x + (i - 2.5) * 1.4, fy = y - h - 3 - prand(i + 3) * 3; line(c, [[x, y - h], [fx, fy]], '#3d8b40', 0.4); circ(c, fx, fy, 1.1, ['#e91e63', '#fff', '#ffeb3b', '#ff7043'][i % 4]); } },
+    mirror(c, x, y, w, h) { ell(c, x, y, w / 2 + 1, h / 2 + 1, GOLD); ell(c, x, y, w / 2, h / 2, lg(c, x - w / 2, y - h / 2, x + w / 2, y + h / 2, [[0, '#f2f7fa'], [0.5, '#b7c7d3'], [1, '#e9f1f6']])); line(c, [[x - w / 5, y - h / 5], [x, y - h / 2.6]], 'rgba(255,255,255,.8)', 0.5); },
+    candelabra(c, x, y, h) { line(c, [[x, y], [x, y - h]], GOLD, 0.8); ell(c, x, y, 2, 0.6, GOLD); line(c, [[x - 3, y - h + 3], [x - 3, y - h + 1], [x - 3, y - h + 3], [x + 3, y - h + 3], [x + 3, y - h + 1]], GOLD, 0.5); [x - 3, x, x + 3].forEach(cx => { rect(c, cx - 0.4, y - h - 2 + (cx === x ? -1 : 0), 0.8, 2, '#fff8e1'); glow(c, cx, y - h - 2.6 + (cx === x ? -1 : 0), 2, 'rgba(255,220,120,.9)'); }); },
+    buffet(c, x, y, w, h, col) { rect(c, x, y - h * 0.45, w, h * 0.45, col); rect(c, x + 1, y - h, w - 2, h * 0.55, shade(col, -0.1)); rect(c, x + 2, y - h + 1, w - 4, h * 0.5, 'rgba(200,230,240,.25)'); for (let i = 0; i < 4; i++) circ(c, x + 4 + i * ((w - 8) / 3), y - h * 0.72, 2, '#f5f5f5'); for (let i = 0; i < 3; i++) rr(c, x + 1.2 + (i * (w - 2)) / 3, y - h * 0.4, (w - 2) / 3 - 0.8, h * 0.36, 0.5, shade(col, 0.07)); rect(c, x - 0.6, y - h * 0.47, w + 1.2, 1, shade(col, 0.2)); },
+    nightstand(c, x, y, col, lamp = true) { rr(c, x, y - 7, 6, 7, 0.6, col); rect(c, x + 0.6, y - 5.6, 4.8, 2.4, shade(col, 0.08)); circ(c, x + 3, y - 4.4, 0.4, GOLD); if (lamp) { ell(c, x + 3, y - 7.2, 1.2, 0.4, '#ccc'); line(c, [[x + 3, y - 7.2], [x + 3, y - 9.5]], '#ccc', 0.4); poly(c, [[x + 1.2, y - 9.3], [x + 4.8, y - 9.3], [x + 4, y - 11.6], [x + 2, y - 11.6]], '#f5e6c4'); glow(c, x + 3, y - 10, 4, 'rgba(255,230,150,.45)'); } },
+    vanity(c, x, y, col) { P.table(c, x, y, 16, 9, col, '#f8bbd0'); P.mirror(c, x + 8, y - 17, 9, 12); P.vase(c, x + 3, y - 9, 3, '#f48fb1', false); },
+    doll(c, x, y) { poly(c, [[x - 2.5, y], [x + 2.5, y], [x, y - 5]], '#ba68c8'); circ(c, x, y - 6.2, 1.6, '#f7d2b6'); ell(c, x, y - 7.2, 1.8, 1, '#8d5524'); },
+    bunkBed(c, x, y, w, h, col) { rect(c, x, y - h, 1.4, h, col); rect(c, x + w - 1.4, y - h, 1.4, h, col); [y - 3, y - h * 0.55].forEach((by, i) => { rect(c, x + 1, by - 2, w - 2, 2, col); rr(c, x + 1.5, by - 3.6, w - 3, 1.8, 0.8, i ? '#9fa8da' : '#a5d6a7'); ell(c, x + 4, by - 3.8, 2.4, 1, '#fff'); }); for (let i = 0; i < 4; i++) line(c, [[x + w - 3, y - 3 - i * 4], [x + w - 1, y - 3 - i * 4]], col, 0.5); },
+    lockers(c, x, y, n, col = '#7b8fa1') { for (let i = 0; i < n; i++) { rr(c, x + i * 6, y - 18, 5.6, 18, 0.5, lg(c, x + i * 6, 0, x + i * 6 + 5.6, 0, [[0, shade(col, 0.1)], [1, shade(col, -0.15)]])); for (let k = 0; k < 3; k++) line(c, [[x + i * 6 + 1.5, y - 16 + k * 1.2], [x + i * 6 + 4, y - 16 + k * 1.2]], 'rgba(0,0,0,.35)', 0.3); rect(c, x + i * 6 + 4.2, y - 10, 0.6, 2, '#ddd'); } },
+    stool(c, x, y) { ell(c, x, y - 6, 2.6, 0.9, '#a1887f'); line(c, [[x - 1.8, y], [x - 1.4, y - 6]], '#795548', 0.6); line(c, [[x + 1.8, y], [x + 1.4, y - 6]], '#795548', 0.6); },
+    washstand(c, x, y) { rect(c, x, y - 9, 10, 9, '#d7ccc8'); ell(c, x + 5, y - 9.4, 4, 1.1, '#fafafa'); ell(c, x + 5, y - 9.4, 3, 0.7, '#9ecbe5'); P.vase(c, x + 8, y - 9.5, 3, '#fafafa', false); P.mirror(c, x + 5, y - 20, 6, 8); },
+    coatRack(c, x, y) { line(c, [[x, y], [x, y - 20]], '#6d4c2f', 0.7); line(c, [[x - 3, y], [x + 3, y]], '#6d4c2f', 0.7); poly(c, [[x - 1.5, y - 18], [x + 1.5, y - 18], [x + 3.5, y - 9], [x - 3.5, y - 9]], '#455a64'); ell(c, x + 2, y - 19.5, 2.4, 1, '#3e2723'); },
+    champagne(c, x, y) { rr(c, x - 9, y - 9, 18, 9, 1, '#f5f5f5'); for (let r = 0; r < 4; r++) { const n = 4 - r; for (let i = 0; i < n; i++) { const gx = x - (n - 1) * 2.2 + i * 4.4, gy = y - 9 - r * 3.4; poly(c, [[gx - 1.6, gy - 3], [gx + 1.6, gy - 3], [gx, gy - 1]], 'rgba(255,224,130,.95)'); line(c, [[gx, gy - 1], [gx, gy]], '#ddd', 0.3); } } },
+    bench(c, x, y, w, col) { rr(c, x, y - 4.6, w, 2.4, 1, col); rect(c, x + 0.6, y - 2.4, 1, 2.4, GOLD); rect(c, x + w - 1.6, y - 2.4, 1, 2.4, GOLD); },
+    tapestry(c, x, y, w, h, col) { rect(c, x - 1, y - 1, w + 2, 1, '#7a5a3a'); rect(c, x, y, w, h, col); rect(c, x + 1, y + 1, w - 2, h - 2, null || shade(col, 0.12)); poly(c, [[x + w / 2, y + 3], [x + w - 3, y + h / 2], [x + w / 2, y + h - 3], [x + 3, y + h / 2]], GOLD); for (let i = 0; i < w; i += 2) line(c, [[x + i + 0.5, y + h], [x + i + 0.5, y + h + 1.5]], GOLD, 0.3); },
+    music(c, x, y) { line(c, [[x, y], [x, y - 9]], '#333', 0.4); line(c, [[x - 2, y], [x + 2, y]], '#333', 0.4); poly(c, [[x - 3, y - 9], [x + 3, y - 9], [x + 3.5, y - 13], [x - 3.5, y - 13]], '#f5f5f0'); for (let i = 0; i < 3; i++) line(c, [[x - 2.5, y - 10 - i], [x + 2.5, y - 10 - i]], '#555', 0.15); },
+    tableSetting(c, x, y, w) { for (let i = 0; i < 4; i++) { const px = x + 4 + i * ((w - 8) / 3); ell(c, px, y, 2.2, 0.7, '#ffffff'); ell(c, px, y, 1.3, 0.4, '#e3f2fd'); line(c, [[px + 2.6, y - 1.6], [px + 2.6, y]], '#cfd8dc', 0.3); poly(c, [[px + 1.9, y - 3], [px + 3.3, y - 3], [px + 2.6, y - 1.6]], 'rgba(180,30,60,.8)'); } },
+    fruitBowl(c, x, y) { c.beginPath(); c.arc(x, y - 2, 4, 0, Math.PI); c.fillStyle = '#c8a165'; c.fill(); [['#e53935', -2], ['#fdd835', 0], ['#ff9800', 2], ['#7cb342', -0.8]].forEach(([col, dx], i) => circ(c, x + dx, y - 2.5 - (i === 3 ? 1.6 : 0), 1.5, col)); },
+    breadOven(c, x, y, w, h) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - h * 0.6); c.quadraticCurveTo(x + w / 2, y - h * 1.2, x + w, y - h * 0.6); c.lineTo(x + w, y); c.closePath(); c.fillStyle = '#b5654a'; c.fill(); arch(c, x + w * 0.3, y - h * 0.55, w * 0.4, h * 0.4, '#2a1a12'); glow(c, x + w / 2, y - h * 0.3, w * 0.3, 'rgba(255,150,50,.6)'); rect(c, x + w * 0.2, y - h * 0.15, w * 0.6, h * 0.15, '#8d4a33'); },
+    kite(c, x, y, col) { poly(c, [[x, y - 5], [x + 3.5, y], [x, y + 6], [x - 3.5, y]], col); line(c, [[x, y - 5], [x, y + 6]], '#fff', 0.3); line(c, [[x - 3.5, y], [x + 3.5, y]], '#fff', 0.3); line(c, [[x, y + 6], [x + 2, y + 9], [x - 1, y + 12], [x + 1, y + 15]], col, 0.3); },
+    kidsTable(c, x, y) { P.table(c, x, y, 14, 6, '#ffb74d'); P.chair(c, x - 6, y, 6, '#4fc3f7', '#81d4fa'); P.chair(c, x + 16, y, 6, '#81c784', '#a5d6a7'); },
+    sideTable(c, x, y, col) { P.table(c, x, y, 9, 7, col); P.vase(c, x + 4.5, y - 7, 3.5, '#5c6bc0', true); },
+    coffeeTable(c, x, y, w, col) { poly(c, [[x + 1.5, y - 5], [x + w - 1.5, y - 5], [x + w, y - 3.4], [x, y - 3.4]], shade(col, 0.15)); rect(c, x, y - 3.4, w, 1, col); rect(c, x + 1, y - 2.4, 1, 2.4, shade(col, -0.2)); rect(c, x + w - 2, y - 2.4, 1, 2.4, shade(col, -0.2)); ell(c, x + w * 0.3, y - 4.6, 1.6, 0.5, '#fff'); rr(c, x + w * 0.55, y - 5.4, 4, 0.8, 0.3, '#8e2b2b'); },
+};
+// ---------------------------------------------------------------------
+//  Комнаты: 10 предметов в каждой. z — порядок отрисовки (дальнее раньше).
+// ---------------------------------------------------------------------
+const it = (name, z, d) => ({ name, z, d });
+const ROOMS = [
+    { name: 'Холл', intro: 'Парадный вход — лицо дворца. Гости должны ахнуть с порога!', items: [
+        it('Каменная облицовка стен', 0, wallFinish('stone', '#e6dfd2')),
+        it('Мраморный пол', 1, floorFinish('marble', '#f2efe9', '#3b3b3b')),
+        it('Парадная лестница', 2, c => P.staircase(c, 80, 62, 46, 40, '#a3162b')),
+        it('Колонны', 2.5, c => P.columns(c, [34, 126])),
+        it('Портрет короля', 3, c => P.painting(c, 42, 12, 13, 17, 'portrait')),
+        it('Красная ковровая дорожка', 4, c => P.runner(c, '#a3162b')),
+        it('Вазы с цветами', 5, c => { P.vase(c, 58, 66, 8); P.vase(c, 102, 66, 8); }),
+        it('Напольные часы', 5, c => P.clock(c, 116, 66, 20)),
+        it('Рыцарские доспехи', 7, c => { P.armor(c, 14, 92, 18); P.armor(c, 146, 92, 18); }),
+        it('Хрустальная люстра', 9, c => P.chandelier(c, 80, 16, 24)),
+    ] },
+    { name: 'Кабинет', intro: 'Здесь король решает государственные дела.', items: [
+        it('Дубовые панели', 0, wallFinish('panel', '#4f6b52', '#6b4a2e')),
+        it('Паркет', 1, floorFinish('parquet', '#a0703f', '#8a5d32')),
+        it('Книжные шкафы', 2, c => { P.bookcase(c, 26, 62, 26, 48, '#5a3a22'); P.bookcase(c, 108, 62, 26, 48, '#5a3a22'); }),
+        it('Карта королевства', 3, c => P.parchmentMap(c, 65, 12, 30, 16)),
+        it('Персидский ковёр', 4, c => P.rug(c, 80, 89, 96, 16, '#8e2b2b', '#c9a227')),
+        it('Кожаное кресло', 6, c => P.armchair(c, 72, 79, 16, 14, '#7a1f2b')),
+        it('Письменный стол', 7, c => P.desk(c, 56, 89, 48, 14, '#6b4423')),
+        it('Настольная лампа', 8, c => P.deskLamp(c, 64, 75)),
+        it('Глобус', 8, c => P.globe(c, 126, 94)),
+        it('Сундук с казной', 8, c => P.chest(c, 10, 97, 16, 9)),
+    ] },
+    { name: 'Кухня', intro: 'Королевский повар уже точит ножи.', items: [
+        it('Кафель на стенах', 0, wallFinish('tile', '#f3efe6', '#3f7fb5')),
+        it('Каменный пол', 1, floorFinish('tile', '#c9b79c', '#b09a7b')),
+        it('Кухонный гарнитур', 3, c => { P.upperCabinets(c, 26, 8, 60, 14, '#7a9a7e'); P.counter(c, 26, 62, 60, 14, '#7a9a7e'); }),
+        it('Мойка', 4, c => P.sink(c, 56, 47.4)),
+        it('Плита', 3, c => P.stove(c, 90, 62, 18, 16)),
+        it('Медные кастрюли', 3, c => P.pans(c, 92, 24, 3)),
+        it('Холодильник', 3, c => P.fridge(c, 114, 62, 17, 36)),
+        it('Хлебная печь', 6, c => P.breadOven(c, 2, 98, 20, 26)),
+        it('Кухонный стол', 7, c => P.table(c, 56, 95, 46, 12, '#8d6e4a')),
+        it('Корзина фруктов', 8, c => P.fruitBowl(c, 79, 83)),
+    ] },
+    { name: 'Столовая', intro: 'Сюда соберутся гости на королевский ужин.', items: [
+        it('Шёлковые обои', 0, wallFinish('damask', '#7a2433')),
+        it('Паркет «ёлочка»', 1, floorFinish('herringbone', '#a0703f')),
+        it('Окна со шторами', 2, c => { P.window(c, 30, 12, 16, 26, '#c9a227'); P.window(c, 114, 12, 16, 26, '#c9a227'); }),
+        it('Буфет с посудой', 3, c => P.buffet(c, 60, 62, 40, 24, '#5a3a22')),
+        it('Ковёр', 4, c => P.rug(c, 80, 90, 124, 18, '#283593', '#c9a227')),
+        it('Стулья', 6, c => P.chairsRow(c, 36, 81, 6, 16, '#5a3a22', 12)),
+        it('Длинный стол', 7, c => P.table(c, 30, 91, 100, 12, '#6b4423', '#fafafa')),
+        it('Сервировка', 8, c => P.tableSetting(c, 30, 80.4, 100)),
+        it('Канделябры', 8, c => { P.candelabra(c, 50, 79, 6); P.candelabra(c, 110, 79, 6); }),
+        it('Люстра', 9, c => P.chandelier(c, 80, 14, 26)),
+    ] },
+    { name: 'Гостиная с камином', intro: 'Уютное место для долгих зимних вечеров.', items: [
+        it('Обои в полоску', 0, wallFinish('stripe', '#c8b48a', '#6b4a2e')),
+        it('Паркет', 1, floorFinish('parquet', '#9c6b3c', '#875a30')),
+        it('Камин', 3, c => P.fireplace(c, 62, 62, 36, 28, '#d8cfc0')),
+        it('Картина над камином', 2, c => P.painting(c, 70, 11, 20, 14)),
+        it('Напольные часы', 3, c => P.clock(c, 32, 62, 22)),
+        it('Ковёр', 4, c => P.rug(c, 80, 83, 92, 16, '#a5462b', '#e0b04a')),
+        it('Кресла', 6, c => { P.armchair(c, 26, 85, 17, 15, '#8e3b2b'); P.armchair(c, 117, 85, 17, 15, '#8e3b2b'); }),
+        it('Торшер', 6, c => P.floorLamp(c, 146, 90, 28, '#f5e6c4')),
+        it('Журнальный столик', 7, c => P.coffeeTable(c, 66, 82, 28, '#5a3a22')),
+        it('Диван', 8, c => P.sofa(c, 56, 98, 48, 17, '#2f5d8a')),
+    ] },
+    { name: 'Спальня короля', intro: 'Королю нужен крепкий сон после всех подвигов.', items: [
+        it('Бордовые обои', 0, wallFinish('damask', '#5c1a2a')),
+        it('Паркет', 1, floorFinish('parquet', '#8a5d32', '#77502b')),
+        it('Портрет', 2, c => P.painting(c, 30, 14, 14, 18, 'portrait')),
+        it('Зеркало', 2, c => P.mirror(c, 104, 26, 10, 16)),
+        it('Шкаф', 3, c => P.wardrobe(c, 118, 62, 18, 40, '#5a3a22')),
+        it('Ковёр', 4, c => P.rug(c, 80, 93, 112, 14, '#1a237e', '#c9a227')),
+        it('Тумбочки', 5, c => { P.nightstand(c, 42, 82, '#5a3a22'); P.nightstand(c, 112, 82, '#5a3a22'); }),
+        it('Кровать с балдахином', 6, c => P.bed(c, 52, 89, 56, 22, '#4a2c1a', '#8e1b2b', '#b71c1c')),
+        it('Сундук', 8, c => P.chest(c, 8, 98, 16, 9, '#6d3b1f')),
+        it('Люстра', 9, c => P.chandelier(c, 80, 9, 20)),
+    ] },
+    { name: 'Спальня принцессы', intro: 'Принцесса мечтает о комнате как в сказке.', items: [
+        it('Розовые обои', 0, wallFinish('stripe', '#f6c6d6')),
+        it('Светлый паркет', 1, floorFinish('parquet', '#d8b88f', '#c9a77c')),
+        it('Окно со шторами', 2, c => P.window(c, 66, 8, 28, 22, '#f8bbd0')),
+        it('Шкаф', 3, c => P.wardrobe(c, 24, 62, 18, 38, '#f3e5f5')),
+        it('Ковёр', 4, c => P.rug(c, 80, 94, 100, 12, '#ce93d8', '#f8bbd0')),
+        it('Туалетный столик', 5, c => P.vanity(c, 114, 75, '#fafafa')),
+        it('Кровать с балдахином', 6, c => P.bed(c, 48, 89, 58, 20, '#f5f5f5', '#f48fb1', '#fce4ec')),
+        it('Любимая кукла', 7, c => P.doll(c, 96, 77)),
+        it('Цветы', 8, c => P.vase(c, 146, 98, 9, '#f48fb1')),
+        it('Люстра', 9, c => P.chandelier(c, 80, 6, 18)),
+    ] },
+    { name: 'Игровая детская', intro: 'Будущим наследникам нужно место для игр.', items: [
+        it('Яркие обои', 0, wallFinish('damask', '#ffe082')),
+        it('Мягкий пол-пазл', 1, floorFinish('soft', '#ffffff', '#ffffff')),
+        it('Воздушные змеи', 2, c => { P.kite(c, 40, 16, '#e53935'); P.kite(c, 122, 14, '#1e88e5'); }),
+        it('Полка с книжками', 3, c => P.bookcase(c, 58, 62, 22, 24, '#ffb74d')),
+        it('Кукольный домик', 5, c => P.dollhouse(c, 98, 65, 22, 22)),
+        it('Лошадка-качалка', 7, c => P.rockingHorse(c, 26, 90)),
+        it('Детский столик', 7, c => P.kidsTable(c, 66, 87)),
+        it('Мячи', 8, c => P.toyBalls(c, 58, 99)),
+        it('Ящик с игрушками', 8, c => P.toyBox(c, 114, 97, 18, 10)),
+        it('Воздушные шары', 9, c => P.balloons(c, 146, 26)),
+    ] },
+    { name: 'Музыкальная комната', intro: 'Сцена, рояль, арфа и виолончель — придворные музыканты ждут!', items: [
+        it('Обои с панелями', 0, wallFinish('panel', '#d9c7a3', '#6b4a2e')),
+        it('Паркет «ёлочка»', 1, floorFinish('herringbone', '#a8783f')),
+        it('Сцена для музыкантов', 2, c => P.stage(c, 26, 74, 108, 12)),
+        it('Портрет композитора', 1.5, c => P.painting(c, 72, 14, 16, 18, 'portrait')),
+        it('Рояль', 5, c => P.grandPiano(c, 42, 69, 32)),
+        it('Арфа', 5, c => P.harp(c, 88, 68, 20)),
+        it('Виолончель', 5, c => P.cello(c, 106, 68, 18)),
+        it('Пюпитры', 4, c => { P.music(c, 98, 68); P.music(c, 116, 68); }),
+        it('Стулья для зрителей', 8, c => { P.chairsRow(c, 26, 88, 6, 20, '#5a3a22', 9); P.chairsRow(c, 16, 99, 7, 21, '#5a3a22', 11); }),
+        it('Люстра', 9, c => P.chandelier(c, 80, 9, 24)),
+    ] },
+    { name: 'Зимний сад', intro: 'Пальмы и лимоны цветут даже зимой.', items: [
+        it('Стеклянные стены', 0, wallFinish('glass', '#dfeff5')),
+        it('Плиточный пол', 1, floorFinish('tile', '#e8dcc4', '#c9b48f')),
+        it('Клумбы с цветами', 5, c => { P.plant(c, 46, 70, 9, '#8d6e63', 'flowers'); P.plant(c, 114, 70, 9, '#8d6e63', 'flowers'); }),
+        it('Фонтан', 6, c => P.fountain(c, 80, 82, 26)),
+        it('Пальма', 7, c => P.plant(c, 20, 94, 36, '#b5651d', 'palm')),
+        it('Лимонное дерево', 8, c => P.plant(c, 136, 97, 26, '#b5651d', 'tree', '#fdd835')),
+        it('Апельсиновое дерево', 8, c => P.plant(c, 50, 98, 22, '#b5651d', 'tree', '#ff9800')),
+        it('Плетёные кресла', 8, c => { P.armchair(c, 88, 99, 14, 12, '#c8a165'); P.armchair(c, 108, 99, 14, 12, '#c8a165'); }),
+        it('Чайный столик', 8.5, c => P.coffeeTable(c, 66, 99, 16, '#c8a165')),
+        it('Птичья клетка', 9, c => P.birdcage(c, 34, 40)),
+    ] },
+    { name: 'Патио с барбекю', intro: 'Летние вечера на свежем воздухе с видом на Альпы.', items: [
+        it('Каменная ограда', 0, wallFinish('outdoor', '#c9b8a0')),
+        it('Деревянный настил', 1, floorFinish('deck', '#b07a45')),
+        it('Кадки с цветами', 5, c => { P.plant(c, 128, 74, 10, '#8d6e63', 'flowers'); P.plant(c, 32, 72, 12, '#8d6e63', 'bush'); }),
+        it('Гриль-барбекю', 6, c => P.bbq(c, 40, 86)),
+        it('Стулья', 6, c => P.chairsRow(c, 60, 84, 4, 11, '#8d6e4a', 9)),
+        it('Обеденный стол', 7, c => P.table(c, 58, 95, 44, 10, '#8d6e4a', '#e8f5e9')),
+        it('Шезлонг', 7, c => P.deckchair(c, 112, 93, '#4fc3f7')),
+        it('Зонт от солнца', 8, c => P.parasol(c, 80, 85, 32, '#e53935')),
+        it('Чаша для костра', 8, c => P.firepit(c, 18, 99)),
+        it('Гирлянда огней', 9, c => P.lights(c, 22, 138, 4)),
+    ] },
+    { name: 'Комната прислуги', intro: 'Верные слуги заслужили уютный уголок.', items: [
+        it('Деревянная обшивка', 0, wallFinish('wood', '#b89a74')),
+        it('Дощатый пол', 1, floorFinish('boards', '#8a6a48')),
+        it('Умывальник', 3, c => P.washstand(c, 72, 62)),
+        it('Шкафчики', 3, c => P.lockers(c, 100, 62, 5)),
+        it('Двухъярусная кровать', 5, c => P.bunkBed(c, 24, 80, 34, 30, '#6d4c2f')),
+        it('Стол', 7, c => P.table(c, 62, 91, 32, 10, '#8d6e4a')),
+        it('Лампа', 8, c => P.deskLamp(c, 78, 81)),
+        it('Табуреты', 8, c => { P.stool(c, 56, 96); P.stool(c, 100, 96); }),
+        it('Вешалка', 7, c => P.coatRack(c, 142, 92)),
+        it('Сундук', 8, c => P.chest(c, 112, 98, 14, 8, '#795548')),
+    ] },
+    { name: 'Гостевая спальня', intro: 'Для послов и знатных гостей королевства.', items: [
+        it('Обои', 0, wallFinish('damask', '#a5c4a0')),
+        it('Паркет', 1, floorFinish('parquet', '#a0703f', '#8a5d32')),
+        it('Картина', 2, c => P.painting(c, 62, 12, 32, 18)),
+        it('Шкаф', 3, c => P.wardrobe(c, 116, 62, 18, 38, '#6d4c2f')),
+        it('Ковёр', 4, c => P.rug(c, 80, 93, 100, 12, '#d7ccc8', '#8d6e63')),
+        it('Ваза с цветами', 5, c => P.vase(c, 32, 74, 9, '#7986cb')),
+        it('Тумбочки', 5, c => { P.nightstand(c, 42, 81, '#6d4c2f'); P.nightstand(c, 106, 81, '#6d4c2f'); }),
+        it('Кровать', 6, c => P.bed(c, 52, 89, 52, 18, '#6d4c2f', '#5c8a6a')),
+        it('Кресло', 8, c => P.armchair(c, 8, 98, 17, 15, '#c9a227')),
+        it('Торшер', 8, c => P.floorLamp(c, 148, 96, 28, '#fff3e0')),
+    ] },
+    { name: 'Постирочная', intro: 'Стиральные и сушильные машины, стеллажи — королевское бельё всегда свежее.', items: [
+        it('Кафель на стенах', 0, wallFinish('tile', '#e3f2fd', '#90caf9')),
+        it('Кафельный пол', 1, floorFinish('tile', '#eceff1', '#cfd8dc')),
+        it('Полка с порошками', 2, c => { rect(c, 26, 30, 48, 1.2, '#8a8f95'); for (let i = 0; i < 9; i++) rr(c, 28 + i * 5, 23.5 + (i % 2), 3.4, 6.5 - (i % 2), 0.8, ['#ef5350', '#42a5f5', '#66bb6a', '#ffca28', '#ab47bc'][i % 5]); }),
+        it('Стиральная машина', 3, c => P.washer(c, 26, 62, 15)),
+        it('Вторая стиральная машина', 3, c => P.washer(c, 42.5, 62, 15)),
+        it('Сушильная машина', 3, c => P.washer(c, 59, 62, 15, '#eceff1', '#9e9e9e')),
+        it('Стеллажи для хранения', 3, c => P.rack(c, 98, 62, 36, 40, ['#ffcc80', '#90caf9', '#a5d6a7', '#ef9a9a'])),
+        it('Гладильная доска', 7, c => P.ironingBoard(c, 82, 91)),
+        it('Сушилка для белья', 7, c => P.clothesRack(c, 112, 95, 24)),
+        it('Корзины для белья', 8, c => { P.basket(c, 30, 97, 12); P.basket(c, 46, 99, 10, '#bcaaa4'); }),
+    ] },
+    { name: 'Бальная зала', intro: 'Последний штрих: зал для королевского бала!', items: [
+        it('Зеркальные стены', 0, wallFinish('mirror', '#efe6d2')),
+        it('Паркет «ёлочка»', 1, floorFinish('herringbone', '#b5813f')),
+        it('Колонны', 2, c => P.columns(c, [24, 60, 100, 136])),
+        it('Королевский герб', 3, c => P.tapestry(c, 72, 4, 16, 20, '#1a3a8a')),
+        it('Бархатные шторы', 3, c => { poly(c, [[22, 0], [60, 0], [40, 10]], '#7b1020'); poly(c, [[100, 0], [138, 0], [120, 10]], '#7b1020'); poly(c, [[22, 0], [28, 0], [26, 50], [22, 52]], '#8f1426'); poly(c, [[132, 0], [138, 0], [138, 52], [134, 50]], '#8f1426'); }),
+        it('Сцена для оркестра', 4, c => { poly(c, [[50, 62], [110, 62], [114, 68], [46, 68]], '#c98f50'); rect(c, 46, 68, 68, 2, '#6b4423'); P.music(c, 62, 66); P.music(c, 74, 66); P.cello(c, 90, 66, 14); P.harp(c, 100, 66, 15); }),
+        it('Банкетки', 6, c => { P.bench(c, 22, 84, 20, '#8e1b2b'); P.bench(c, 118, 84, 20, '#8e1b2b'); }),
+        it('Фонтан с шампанским', 8, c => P.champagne(c, 80, 96)),
+        it('Канделябры', 8, c => { P.candelabra(c, 14, 98, 20); P.candelabra(c, 146, 98, 20); }),
+        it('Хрустальные люстры', 9, c => { P.chandelier(c, 52, 14, 22); P.chandelier(c, 108, 14, 22); }),
+    ] },
+];
+
+function drawRoom(c, room, built) {
+    roomShell(c);
+    const order = room.items.map((item, i) => ({ ...item, i })).sort((a, b) => a.z - b.z || a.i - b.i);
+    for (const item of order) {
+        if (item.i < built) { item.d(c); continue; }
+        c.save(); c.globalAlpha = item.i === built ? 0.3 : 0.06; item.d(c); c.restore();
+    }
+}
+
+// ---------------------------------------------------------------------
+//  ГЛАВЫ СЮЖЕТА (по 10 уровней)
+// ---------------------------------------------------------------------
+const RES = {
+    gold:   { key: 'gold',   icon: '👑', name: 'Золото',  gen: 'золота',  burn: '🔥 Золото сгорело' },
+    energy: { key: 'energy', icon: '⚡', name: 'Энергия', gen: 'энергии', burn: '🔥 Энергия иссякла' },
+    might:  { key: 'might',  icon: '⚔️', name: 'Сила',    gen: 'силы',    burn: '🔥 Сила потеряна' },
+};
+const CHAPTERS = [
+    {
+        id: 'castle', title: 'Замок', res: 'gold', verb: 'Построено',
+        steps: ['Фундамент на скале', 'Надвратная башня', 'Крепостные стены', 'Палас — главный дворец', 'Окна и балконы', 'Квадратная башня', 'Высокие башни', 'Изящные башенки', 'Крыши из синего сланца', 'Золотые шпили и знамёна'],
+        draw: drawCastleChapter,
+        intro: { title: '👑 Королевство в руинах!', text: 'Враги разрушили замок короля. Отстрой новый — белоснежный дворец на скале среди Альп! Каждый пройденный уровень добавляет новую часть замка.' },
+    },
+    ...ROOMS.map((room, k) => ({
+        id: 'room' + k, title: room.name, res: 'gold', verb: 'Установлено', room,
+        steps: room.items.map(i => i.name),
+        draw: (c, b) => drawRoom(c, room, b),
+        intro: k === 0
+            ? { title: '🏰 Замок построен!', text: `Снаружи дворец прекрасен, но внутри пусто. Нужно обставить <b>${ROOMS.length} комнат</b> — по 10 предметов в каждой. Начнём с холла. ${room.intro}` }
+            : { title: `🛋️ Новая комната: ${room.name}`, text: room.intro },
+    })),
+    {
+        id: 'dragon', title: 'Дракон', res: 'energy', verb: 'Выполнено',
+        steps: ['Найти логово дракона', 'Выковать волшебный меч', 'Добыть зачарованный щит', 'Пробить чешую', 'Ранить лапу', 'Сломать крыло', 'Погасить пламя', 'Сломать рог', 'Оглушить дракона', 'Победить дракона'],
+        draw: drawDragonChapter,
+        intro: { title: '🐉 Беда в королевстве!', text: 'Дворец готов, бал удался… но той же ночью <b>дракон похитил принцессу</b> и запер её в башне! Теперь на уровнях добывается <b>⚡ энергия</b> для битвы.' },
+    },
+    {
+        id: 'army', title: 'Армия', res: 'gold', verb: 'В строю',
+        steps: ['Ополчение', 'Копейщики', 'Лучники', 'Мечники', 'Арбалетчики', 'Алебардщики', 'Рыцари в латах', 'Кавалерия', 'Знаменосец и барабанщик', 'Королевская гвардия'],
+        draw: drawArmyChapter,
+        intro: { title: '⚔️ Враги у границ!', text: 'Принцесса дома, но соседний король решил, что после битвы с драконом мы ослабли, и ведёт войско на замок. <b>Собери армию!</b>' },
+    },
+    {
+        id: 'guns', title: 'Орудия', res: 'gold', verb: 'Готово',
+        steps: ['Пороховой склад', 'Пушечные ядра', 'Фальконет', 'Кулеврина', 'Бомбарда', 'Мортиры', 'Мушкеты', 'Аркебузы', 'Осадная пушка', 'Батарея на стенах'],
+        draw: drawGunsChapter,
+        intro: { title: '💣 Нужны пушки!', text: 'Армия собрана, но у врага осадные башни. Без пушек и мушкетов стены не удержать. <b>Вооружи королевство!</b>' },
+    },
+    {
+        id: 'battle', title: 'Битва за замок', res: 'might', verb: 'Выполнено',
+        steps: ['Разведка', 'Первый залп', 'Отбить штурм ворот', 'Сжечь осадную башню', 'Контратака кавалерии', 'Удержать стены', 'Удар с фланга', 'Захватить вражеские пушки', 'Разбить вражескую гвардию', 'Победа!'],
+        draw: drawBattleChapter,
+        intro: { title: '🔥 Враг у ворот!', text: 'Вражеское войско подошло к замку. Теперь на уровнях добывается <b>⚔️ сила</b> армии. Отбей штурм и защити королевство!' },
+    },
+];
+// ---------------------------------------------------------------------
+//  АКТ «ЧУМА»: больница, врачи, травы, зелья, лечение
+// ---------------------------------------------------------------------
+// Человек в длинной одежде. o: robe, skin, hat ('doctor' — шляпа чумного доктора), mask ('beak'), sick, hood
+function person(c, x, y, s, o = {}) {
+    const robe = o.robe || '#5d4037', skin = o.sick ? '#b7c48f' : (o.skin || '#f1c7a1');
+    c.save(); c.translate(x, y); c.scale(s, s);
+    if (o.sick) c.rotate(0.12);
+    poly(c, [[-3, 0], [3, 0], [1.8, -9], [-1.8, -9]], lg(c, -3, 0, 3, 0, [[0, shade(robe, 0.15)], [1, shade(robe, -0.25)]]));
+    if (o.apron) poly(c, [[-1.6, -1], [1.6, -1], [1.2, -7], [-1.2, -7]], o.apron);
+    line(c, [[1.6, -8], [3, -5.5]], robe, 1);
+    if (o.holding) circ(c, 3.2, -5.2, 0.9, o.holding);
+    circ(c, 0, -10.6, 1.8, skin);
+    if (o.mask === 'beak') { poly(c, [[0.8, -11.4], [5.2, -9.6], [0.8, -9.6]], '#efe6cf'); circ(c, 0.6, -11, 0.5, '#222'); }
+    if (o.hat === 'doctor') { ell(c, 0, -12.2, 3.4, 0.8, '#1b1b1b'); rr(c, -1.6, -14.6, 3.2, 2.6, 0.6, '#1b1b1b'); }
+    else if (o.hat === 'cap') ell(c, 0, -12, 2, 1.2, o.capCol || '#fff');
+    else if (o.hood) { c.beginPath(); c.arc(0, -10.8, 2.3, Math.PI, 0); c.fillStyle = robe; c.fill(); }
+    else ell(c, 0, -11.9, 1.9, 1, o.hair || '#6d4c2f');
+    c.restore();
+}
+function sickFog(c, amount) {
+    if (amount <= 0) return;
+    for (let i = 0; i < 9; i++) {
+        const x = prand(i + 70) * 160, y = 50 + prand(i + 90) * 45, r = 10 + prand(i + 33) * 12;
+        ell(c, x, y, r, r * 0.35, `rgba(120,150,70,${0.28 * amount})`);
+    }
+}
+function gloomSky(c, k = 1) {   // k=1 — мрачно, 0 — ясно
+    alpineSky(c);
+    if (k > 0) rect(c, 0, 0, 160, 100, `rgba(70,80,60,${0.35 * k})`);
+}
+
+// ---------- 1. Лечебница ----------
+const HOSPITAL_PARTS = [
+    c => { poly(c, [[30, 82], [130, 82], [138, 92], [22, 92]], '#b39b78'); for (const x of [34, 126]) { line(c, [[x, 82], [x, 76]], '#7a5a3a', 0.6); poly(c, [[x, 76], [x + 3, 77], [x, 78]], '#e53935'); } },
+    c => { rect(c, 36, 76, 88, 6, lg(c, 0, 76, 0, 82, [[0, '#cfc6b6'], [1, '#9e9585']])); for (let x = 38; x < 124; x += 6) line(c, [[x, 76], [x, 82]], 'rgba(0,0,0,.18)', 0.3); },
+    c => {
+        rect(c, 40, 48, 80, 28, lg(c, 40, 0, 120, 0, [[0, '#f3ead8'], [1, '#d9ccb3']]));
+        c.strokeStyle = '#6d4c2f'; c.lineWidth = 1;
+        for (let x = 40; x <= 120; x += 13.3) line(c, [[x, 48], [x, 76]], '#6d4c2f', 1);
+        line(c, [[40, 61], [120, 61]], '#6d4c2f', 1);
+        for (let x = 40; x < 118; x += 13.3) { line(c, [[x, 48], [x + 13.3, 61]], '#6d4c2f', 0.6); line(c, [[x + 13.3, 61], [x, 76]], '#6d4c2f', 0.6); }
+    },
+    c => { poly(c, [[35, 49], [80, 27], [125, 49]], lg(c, 0, 27, 0, 49, [[0, '#a8452f'], [1, '#7a2e1f']])); for (let y = 31; y < 49; y += 3) { const w = (y - 27) / 22 * 45; line(c, [[80 - w, y], [80 + w, y]], 'rgba(0,0,0,.2)', 0.35); } },
+    c => { for (const x of [45, 58, 98, 111]) { arch(c, x, 52, 6, 7, '#3a4653'); arch(c, x, 65, 6, 7, '#3a4653'); line(c, [[x + 3, 52], [x + 3, 72]], '#f3ead8', 0.4); } arch(c, 73, 62, 14, 14, '#4e342e'); line(c, [[80, 62], [80, 76]], '#3e2723', 0.4); circ(c, 78, 70, 0.6, GOLD); circ(c, 82, 70, 0.6, GOLD); },
+    c => { rect(c, 75, 14, 10, 16, '#e8dfcc'); arch(c, 77.5, 17, 5, 8, '#2b2b2b'); poly(c, [[73.5, 14.5], [80, 4], [86.5, 14.5]], '#7a2e1f'); ell(c, 80, 23, 1.6, 1.8, GOLD); },
+    c => { ell(c, 16, 92, 8, 3, '#8d8478'); rect(c, 8, 85, 16, 7, lg(c, 8, 0, 24, 0, [[0, '#a59c8e'], [1, '#7a7266']])); ell(c, 16, 85, 8, 2.4, '#3b6e8f'); line(c, [[9, 85], [9, 74]], '#6d4c2f', 0.8); line(c, [[23, 85], [23, 74]], '#6d4c2f', 0.8); poly(c, [[6, 75], [16, 69], [26, 75]], '#7a2e1f'); line(c, [[16, 75], [16, 81]], '#555', 0.3); rr(c, 14.6, 80.5, 2.8, 2.4, 0.5, '#8d6e4a'); },
+    c => { for (let x = 128; x < 158; x += 3) line(c, [[x, 95], [x, 88]], '#8d6e4a', 0.7); line(c, [[127, 90], [158, 90]], '#8d6e4a', 0.6); line(c, [[127, 93], [158, 93]], '#8d6e4a', 0.6); for (let i = 0; i < 6; i++) { circ(c, 131 + i * 4.6, 86.5, 2.4, '#5f9e4f'); circ(c, 131 + i * 4.6, 85, 0.8, ['#fff', '#b39ddb', '#ffeb3b'][i % 3]); } },
+    c => { rect(c, 34, 89, 22, 5, '#8d6e4a'); for (let x = 35; x < 56; x += 3) line(c, [[x, 89], [x, 94]], '#6d4c2f', 0.3); line(c, [[56, 91], [66, 93]], '#6d4c2f', 0.8); circ(c, 40, 95, 3.6, '#5a3d24'); circ(c, 40, 95, 2.4, '#8d6e4a'); circ(c, 52, 95, 3.6, '#5a3d24'); circ(c, 52, 95, 2.4, '#8d6e4a'); rr(c, 36, 86, 16, 3.4, 1, '#eeeeee'); },
+    c => {
+        line(c, [[80, 4], [80, -1]], '#ccc', 0.4); poly(c, [[80, -1], [88, 0.5], [80, 2]], '#2e7d32');
+        rr(c, 70, 39, 20, 7, 1, '#2e7d32'); rect(c, 79, 40, 2, 5, '#fff'); rect(c, 77.5, 41.5, 5, 2, '#fff');
+        for (const x of [45, 58, 98, 111]) { glow(c, x + 3, 56, 5, 'rgba(255,214,120,.35)'); arch(c, x, 52, 6, 7, '#ffd27a'); }
+    },
+];
+function drawHospitalChapter(c, built) {
+    gloomSky(c, 1 - built / 20);
+    c.save(); c.translate(118, 4); c.scale(0.28, 0.28); castleFull(c); c.restore();
+    poly(c, [[0, 78], [160, 74], [160, 100], [0, 100]], lg(c, 0, 74, 0, 100, [[0, '#7d9a5a'], [1, '#56763e']]));
+    drawLayers(c, HOSPITAL_PARTS, built);
+}
+
+// ---------- 2. Школа лекарей ----------
+const SCHOOL = { name: 'Школа лекарей', items: [
+    it('Каменный учебный зал', 0, wallFinish('stone', '#d8cfbf')),
+    it('Дощатый пол', 1, floorFinish('boards', '#8a6a48')),
+    it('Доска с анатомией', 2, c => { rect(c, 50, 8, 60, 30, '#6d4c2f'); rect(c, 52, 10, 56, 26, '#2f4a3a'); circ(c, 66, 15, 2.4, null || 'rgba(255,255,255,.0)'); c.strokeStyle = '#eee'; c.lineWidth = 0.4; c.beginPath(); c.arc(66, 15, 2.4, 0, TAU); c.stroke(); line(c, [[66, 17.4], [66, 28], [63, 34], [66, 28], [69, 34]], '#eee', 0.4); line(c, [[62, 21], [70, 21]], '#eee', 0.4); for (let i = 0; i < 4; i++) line(c, [[64, 19.5 + i * 1.6], [68, 19.5 + i * 1.6]], '#eee', 0.25); for (let i = 0; i < 5; i++) line(c, [[78, 14 + i * 4], [102 - (i % 2) * 6, 14 + i * 4]], '#ddd', 0.35); }),
+    it('Шкаф с медицинскими книгами', 3, c => P.bookcase(c, 116, 62, 20, 44, '#5a3a22')),
+    it('Скелет на подставке', 4, c => { line(c, [[30, 74], [30, 72]], '#555', 0.6); ell(c, 30, 74, 3, 0.7, '#555'); line(c, [[30, 72], [30, 56]], '#e8e2d0', 0.8); circ(c, 30, 52, 2.6, '#efe9da'); circ(c, 29, 51.6, 0.5, '#333'); circ(c, 31, 51.6, 0.5, '#333'); for (let i = 0; i < 4; i++) line(c, [[27, 57 + i * 1.5], [33, 57 + i * 1.5]], '#e8e2d0', 0.5); line(c, [[27, 56], [25, 64]], '#e8e2d0', 0.6); line(c, [[33, 56], [35, 64]], '#e8e2d0', 0.6); line(c, [[30, 64], [28, 72]], '#e8e2d0', 0.6); line(c, [[30, 64], [32, 72]], '#e8e2d0', 0.6); }),
+    it('Кафедра лекаря', 5, c => { poly(c, [[72, 76], [88, 76], [86, 62], [74, 62]], '#6b4423'); poly(c, [[72, 62], [88, 62], [86, 59], [74, 59]], '#8d5a2b'); rect(c, 76, 59.5, 8, 2, '#f5ecd7'); }),
+    it('Учитель-лекарь', 4.5, c => person(c, 94, 72, 1.5, { robe: '#3e2a5c', hat: 'cap', capCol: '#3e2a5c', holding: '#f5ecd7' })),
+    it('Скамьи для учеников', 7, c => { P.bench(c, 18, 90, 50, '#6d4c2f'); P.bench(c, 92, 90, 50, '#6d4c2f'); P.bench(c, 8, 99, 62, '#6d4c2f'); P.bench(c, 90, 99, 62, '#6d4c2f'); }),
+    it('Ученики', 6.5, c => { [[28, 86], [44, 86], [58, 86], [104, 86], [120, 86], [134, 86]].forEach(([x, y], i) => person(c, x, y, 1.25, { robe: ['#795548', '#546e7a', '#6d4c41'][i % 3], hair: ['#3e2723', '#f4c542', '#8d5524'][i % 3] })); }),
+    it('Выпускники-врачи', 8, c => { person(c, 20, 98, 1.6, { robe: '#1b1b1b', hat: 'doctor', mask: 'beak' }); person(c, 146, 98, 1.6, { robe: '#1b1b1b', hat: 'doctor', mask: 'beak' }); }),
+] };
+
+// ---------- 3. Сад целебных трав ----------
+const BEDS = [0, 1, 2, 3, 4, 5].map(k => { const y = 70 + k * 4.8, w = 70 + k * 9; return { x0: 72 - w / 2, x1: 72 + w / 2, y }; });
+function herbRow(k, d) { return c => { const b = BEDS[k]; const n = 10 + k * 1.5; for (let i = 0; i < n; i++) d(c, b.x0 + 2 + i * (b.x1 - b.x0 - 4) / (n - 1), b.y, 0.7 + k * 0.1); }; }
+const flowerHerb = (petal, center) => (c, x, y, s) => { line(c, [[x, y], [x, y - 3 * s]], '#4b8b3b', 0.4 * s); for (let a = 0; a < 6; a++) circ(c, x + Math.cos(a) * 0.9 * s, y - 3.4 * s + Math.sin(a) * 0.9 * s, 0.6 * s, petal); circ(c, x, y - 3.4 * s, 0.5 * s, center); };
+const spikeHerb = (leaf, spike) => (c, x, y, s) => { circ(c, x, y - 1.2 * s, 1.4 * s, leaf); for (const dx of [-0.7, 0, 0.7]) { line(c, [[x + dx * s, y - 1.5 * s], [x + dx * 1.4 * s, y - 4.6 * s]], leaf, 0.3 * s); ell(c, x + dx * 1.4 * s, y - 4.4 * s, 0.4 * s, 1 * s, spike); } };
+const leafHerb = col => (c, x, y, s) => { circ(c, x - 0.8 * s, y - 1.4 * s, 1.2 * s, col); circ(c, x + 0.8 * s, y - 1.6 * s, 1.2 * s, shade(col, 0.15)); circ(c, x, y - 2.6 * s, 1.1 * s, shade(col, -0.1)); };
+const HERB_PARTS = [
+    c => BEDS.forEach(b => { poly(c, [[b.x0, b.y], [b.x1, b.y], [b.x1 - 1, b.y - 2.6], [b.x0 + 1, b.y - 2.6]], '#5d4030'); line(c, [[b.x0 + 1, b.y - 1.3], [b.x1 - 1, b.y - 1.3]], 'rgba(0,0,0,.25)', 0.3); }),
+    herbRow(0, flowerHerb('#ffffff', '#fdd835')),
+    herbRow(1, leafHerb('#43a047')),
+    herbRow(2, spikeHerb('#8fa58a', '#7e57c2')),
+    herbRow(3, spikeHerb('#7c9a72', '#9575cd')),
+    herbRow(4, flowerHerb('#ffd54f', '#f57f17')),
+    herbRow(5, flowerHerb('#ff9800', '#e65100')),
+    c => { ell(c, 148, 96, 7, 2.4, '#8d8478'); rect(c, 141, 89, 14, 7, lg(c, 141, 0, 155, 0, [[0, '#a59c8e'], [1, '#7a7266']])); ell(c, 148, 89, 7, 2, '#3b6e8f'); rr(c, 128, 93, 6, 4, 1, '#78909c'); line(c, [[134, 94], [138, 91]], '#78909c', 0.8); for (let i = 0; i < 4; i++) line(c, [[138.5, 91 + i * 0.4], [140 + i * 0.4, 94 + i]], 'rgba(120,190,240,.8)', 0.25); },
+    c => { poly(c, [[118, 66], [156, 66], [156, 48], [137, 38], [118, 48]], 'rgba(200,235,250,.55)'); poly(c, [[118, 66], [156, 66], [156, 48], [137, 38], [118, 48]], null, '#e0e0e0', 0.6); for (let x = 124; x < 156; x += 6.3) line(c, [[x, 66], [x, 48 - Math.max(0, 10 - Math.abs(x - 137))]], '#e0e0e0', 0.4); line(c, [[118, 56], [156, 56]], '#e0e0e0', 0.4); for (let i = 0; i < 6; i++) circ(c, 122 + i * 6, 63, 1.8, '#66bb6a'); },
+    c => { P.basket(c, 6, 98, 12); P.basket(c, 20, 99, 10, '#b08860'); for (let i = 0; i < 5; i++) circ(c, 9 + i * 1.6, 90.4, 0.9, ['#7e57c2', '#fff', '#ff9800', '#43a047', '#fdd835'][i]); line(c, [[2, 62], [30, 62]], '#6d4c2f', 0.6); for (let i = 0; i < 6; i++) { line(c, [[5 + i * 4.5, 62], [5 + i * 4.5, 64]], '#8d6e4a', 0.3); poly(c, [[3.6 + i * 4.5, 64], [6.4 + i * 4.5, 64], [5 + i * 4.5, 70]], ['#8fa58a', '#9575cd', '#43a047'][i % 3]); } },
+];
+function drawHerbsChapter(c, built) {
+    gloomSky(c, 0.6 - built / 25);
+    poly(c, [[0, 66], [160, 64], [160, 100], [0, 100]], lg(c, 0, 64, 0, 100, [[0, '#8bab5f'], [1, '#5d8540']]));
+    for (let x = 0; x < 160; x += 4) line(c, [[x, 66], [x, 61]], '#8d6e4a', 0.5);
+    line(c, [[0, 62.5], [160, 61]], '#8d6e4a', 0.5);
+    drawLayers(c, HERB_PARTS, built);
+}
+
+// ---------- 4. Лаборатория зелий ----------
+function bottle(c, x, y, h, col, glowOn = true) {
+    if (glowOn) glow(c, x, y - h * 0.35, h * 0.9, col.replace(')', ',.35)').replace('rgb', 'rgba'));
+    rr(c, x - 0.6, y - h, 1.2, h * 0.3, 0.3, '#ddd');
+    c.beginPath(); c.arc(x, y - h * 0.35, h * 0.35, 0, TAU); c.fillStyle = 'rgba(220,240,255,.5)'; c.fill();
+    c.beginPath(); c.arc(x, y - h * 0.35, h * 0.33, 0.15 * Math.PI, 0.85 * Math.PI); c.fillStyle = col; c.fill();
+    rect(c, x - h * 0.33, y - h * 0.38, h * 0.66, h * 0.08, col);
+    circ(c, x - h * 0.12, y - h * 0.5, h * 0.06, 'rgba(255,255,255,.8)'); rect(c, x - 0.7, y - h - 0.6, 1.4, 0.8, '#8d6e4a');
+}
+const LAB = { name: 'Лаборатория зелий', items: [
+    it('Каменные своды', 0, wallFinish('stone', '#7d7468')),
+    it('Каменный пол', 1, floorFinish('stone', '#6d655b')),
+    it('Полки со склянками', 2, c => { for (const y of [22, 36]) { rect(c, 26, y, 44, 1.2, '#6d4c2f'); for (let i = 0; i < 7; i++) bottle(c, 30 + i * 6, y, 5 + (i % 3), ['rgb(76,175,80)', 'rgb(156,39,176)', 'rgb(33,150,243)', 'rgb(255,152,0)'][(i + y) % 4], false); } }),
+    it('Сушёные травы под потолком', 2.5, c => { line(c, [[80, 4], [136, 4]], '#6d4c2f', 0.6); for (let i = 0; i < 8; i++) { const x = 83 + i * 7; line(c, [[x, 4], [x, 7]], '#a1887f', 0.3); poly(c, [[x - 2, 7], [x + 2, 7], [x + 0.6, 15], [x - 0.6, 15]], ['#7c9a72', '#9575cd', '#a1b56c', '#ffb74d'][i % 4]); } }),
+    it('Перегонный куб', 4, c => { circ(c, 112, 54, 6, 'rgba(200,230,255,.55)'); c.beginPath(); c.arc(112, 54, 5.6, 0.1 * Math.PI, 0.9 * Math.PI); c.fillStyle = 'rgba(76,175,80,.8)'; c.fill(); line(c, [[112, 48], [112, 42], [126, 40], [130, 50]], 'rgba(200,230,255,.9)', 1); glow(c, 130, 52, 4, 'rgba(120,220,120,.6)'); rr(c, 127, 50, 6, 8, 1.5, 'rgba(200,230,255,.6)'); rect(c, 106, 60, 12, 2, '#5d4037'); glow(c, 112, 63, 5, 'rgba(255,140,40,.5)'); }),
+    it('Котёл на огне', 6, c => { glow(c, 54, 84, 14, 'rgba(255,140,40,.45)'); poly(c, [[46, 92], [50, 86], [54, 90], [58, 85], [62, 92]], '#ff9800'); c.beginPath(); c.arc(54, 78, 11, 0, Math.PI); c.fillStyle = lg(c, 43, 0, 65, 0, [[0, '#111'], [0.4, '#4a4a4a'], [1, '#111']]); c.fill(); ell(c, 54, 78, 11, 2.6, '#222'); ell(c, 54, 78, 9.6, 2, '#66bb6a'); for (const [bx, by, r] of [[50, 77, 1.2], [56, 76.5, 1], [58, 78, 0.8], [53, 72, 1.6], [57, 67, 2.2]]) circ(c, bx, by, r, 'rgba(160,230,150,.75)'); }),
+    it('Стол алхимика', 7, c => P.table(c, 90, 96, 46, 13, '#5d4037')),
+    it('Ступка и пестик', 8, c => { c.beginPath(); c.arc(100, 81, 3.2, 0, Math.PI); c.fillStyle = '#9e9e9e'; c.fill(); ell(c, 100, 81, 3.2, 0.9, '#757575'); line(c, [[100, 80], [103, 75]], '#bdbdbd', 1); }),
+    it('Книга рецептов', 8, c => { poly(c, [[108, 82], [118, 82], [119, 79], [113, 79.6], [107, 79]], '#f5ecd7'); line(c, [[113, 79.6], [113, 82]], '#a1887f', 0.3); for (let i = 0; i < 3; i++) { line(c, [[108.5, 80 + i * 0.6], [112, 80.3 + i * 0.6]], '#795548', 0.15); line(c, [[114, 80.3 + i * 0.6], [118, 80 + i * 0.6]], '#795548', 0.15); } rect(c, 107, 82, 12, 0.8, '#6d1b1b'); }),
+    it('Ящик готовых зелий', 9, c => { rect(c, 12, 90, 26, 9, '#8d6e4a'); for (let x = 12; x < 38; x += 6.5) line(c, [[x, 90], [x, 99]], '#6d4c2f', 0.4); for (let i = 0; i < 4; i++) bottle(c, 16 + i * 6, 91, 8, ['rgb(76,175,80)', 'rgb(0,188,212)', 'rgb(156,39,176)', 'rgb(255,193,7)'][i]); }),
+] };
+
+// ---------- 5. Лечение королевства (состояние 0…10) ----------
+function drawCureChapter(c, b) {
+    const k = 1 - b / 10;
+    gloomSky(c, k);
+    if (b >= 10) { circ(c, 24, 16, 7, '#fff3b0'); glow(c, 24, 16, 16, 'rgba(255,240,160,.5)'); }
+    c.save(); c.translate(96, 2); c.scale(0.36, 0.36); castleFull(c); c.restore();
+    poly(c, [[0, 74], [160, 72], [160, 100], [0, 100]], lg(c, 0, 72, 0, 100, [[0, b >= 7 ? '#86a85b' : '#7a8566'], [1, '#5a6a45']]));
+    rect(c, 0, 86, 160, 6, '#b8a78a');
+    // дома: окна загораются по мере выздоровления
+    for (let i = 0; i < 7; i++) {
+        const x = 4 + i * 22, w = 18, h = 16 + (i % 3) * 3, y = 84;
+        rect(c, x, y - h, w, h, lg(c, x, 0, x + w, 0, [[0, '#efe3c8'], [1, '#d3c4a3']]));
+        line(c, [[x, y - h], [x + w, y - h]], '#5d4037', 0.8); line(c, [[x, y - h / 2], [x + w, y - h / 2]], '#5d4037', 0.6);
+        line(c, [[x, y - h], [x + w / 2, y - h / 2]], '#5d4037', 0.4); line(c, [[x + w, y - h], [x + w / 2, y - h / 2]], '#5d4037', 0.4);
+        poly(c, [[x - 2, y - h], [x + w / 2, y - h - 9], [x + w + 2, y - h]], ['#8d3b2a', '#6d4c41', '#7a2e1f'][i % 3]);
+        const healed = b >= Math.round((i + 1) * 10 / 8);
+        rect(c, x + 3, y - h + 3, 4, 4, healed ? '#ffd27a' : '#2e3a2e'); rect(c, x + 11, y - h + 3, 4, 4, healed ? '#ffd27a' : '#2e3a2e');
+        rect(c, x + 7, y - 7, 4, 7, '#5d4037');
+        if (!healed) { line(c, [[x + 7.5, y - 6], [x + 10.5, y - 1]], '#c62828', 0.6); line(c, [[x + 10.5, y - 6], [x + 7.5, y - 1]], '#c62828', 0.6); }
+        else if (b >= 8) for (let f = 0; f < 3; f++) circ(c, x + 2 + f * 7, y - 0.6, 0.9, ['#e91e63', '#ffeb3b', '#fff'][f]);
+    }
+    sickFog(c, k);
+    // люди на улице
+    const sick = Math.round(6 * k), healthy = 6 - sick;
+    for (let i = 0; i < sick; i++) person(c, 12 + i * 22, 92, 1.3, { robe: '#6d6d5d', sick: true, hood: true });
+    for (let i = 0; i < healthy; i++) person(c, 140 - i * 22, 92, 1.3, { robe: ['#c0392b', '#2e5aa8', '#2e7d32', '#8e44ad'][i % 4], hair: ['#3e2723', '#f4c542'][i % 2], holding: b >= 10 ? '#e91e63' : undefined });
+    if (b >= 1 && b < 10) person(c, 80, 99, 1.6, { robe: '#1b1b1b', hat: 'doctor', mask: 'beak', holding: 'rgb(76,175,80)' });
+    if (b >= 3 && b < 10) for (let i = 0; i < 3; i++) circ(c, 70 + i * 8, 60 - i * 4, 3 + i, 'rgba(170,210,150,.35)');
+    if (b >= 10) {
+        for (let i = 0; i < 8; i++) { const x = 4 + i * 20; poly(c, [[x, 44], [x + 6, 44], [x + 3, 49]], ['#e53935', '#fdd835', '#1e88e5', '#43a047'][i % 4]); }
+        line(c, [[0, 44], [160, 44]], '#795548', 0.3);
+        person(c, 80, 99, 1.7, { robe: '#2e7d32', hat: 'cap', capCol: '#2e7d32', holding: '#ffd54f' });
+    }
+}
+
+// ---------- Главы ----------
+RES.herbs = { key: 'herbs', icon: '🌿', name: 'Травы', gen: 'трав', burn: '🥀 Травы завяли' };
+RES.potion = { key: 'potion', icon: '🧪', name: 'Зелье', gen: 'зелья', burn: '💧 Зелье пролилось' };
+RES.health = { key: 'health', icon: '💚', name: 'Здоровье', gen: 'здоровья', burn: '💔 Здоровье потеряно' };
+CHAPTERS.push(
+    {
+        id: 'hospital', title: 'Лечебница', res: 'gold', verb: 'Построено', plague: true,
+        steps: ['Площадка у реки', 'Каменный фундамент', 'Фахверковые стены', 'Черепичная крыша', 'Окна и двери', 'Колокольня', 'Колодец с чистой водой', 'Аптекарский огород', 'Повозка для больных', 'Вывеска и огни'],
+        draw: drawHospitalChapter,
+        intro: { title: '☠️ В королевство пришла чума!', text: 'Едва отгремела битва, как по деревням поползла страшная болезнь. Люди кашляют, улицы пустеют. Первым делом нужна <b>лечебница</b>!' },
+    },
+    {
+        id: 'school', title: 'Школа лекарей', res: 'gold', verb: 'Готово', plague: true, room: SCHOOL,
+        steps: SCHOOL.items.map(i => i.name),
+        draw: (c, b) => drawRoom(c, SCHOOL, b),
+        intro: { title: '🩺 Нужны врачи!', text: 'Лечебница построена, но лечить некому. Открой школу и <b>обучи лекарей</b> — в масках чумного доктора они не боятся заразы.' },
+    },
+    {
+        id: 'herbs', title: 'Сад целебных трав', res: 'herbs', verb: 'Выращено', plague: true,
+        steps: ['Вскопать грядки', 'Ромашка', 'Мята', 'Шалфей', 'Лаванда', 'Зверобой', 'Календула', 'Колодец и полив', 'Теплица', 'Сбор урожая'],
+        draw: drawHerbsChapter,
+        intro: { title: '🌿 Лекарям нужны травы', text: 'Без целебных трав зелья не сварить. Разбей сад и вырасти ромашку, мяту, шалфей и другие травы. Теперь на уровнях добываются <b>🌿 травы</b>.' },
+    },
+    {
+        id: 'lab', title: 'Лаборатория зелий', res: 'potion', verb: 'Готово', plague: true, room: LAB,
+        steps: LAB.items.map(i => i.name),
+        draw: (c, b) => drawRoom(c, LAB, b),
+        intro: { title: '🧪 Время варить зелья!', text: 'Травы собраны и высушены. Обустрой лабораторию и свари <b>целебные зелья</b> от чумы. Теперь добывается <b>🧪 зелье</b>.' },
+    },
+    {
+        id: 'cure', title: 'Исцеление королевства', res: 'health', verb: 'Выполнено', plague: true,
+        steps: ['Открыть лечебницу', 'Раздать маски', 'Окурить улицы травами', 'Вылечить детей', 'Вылечить стариков', 'Вылечить солдат', 'Очистить колодцы', 'Вылечить деревни', 'Вылечить столицу', 'Королевство здорово!'],
+        draw: drawCureChapter,
+        intro: { title: '💚 Лечим королевство!', text: 'Лекари обучены, зелья готовы. Пора спасать людей — дом за домом, деревню за деревней. Теперь добывается <b>💚 здоровье</b>.' },
+    },
+);
+
+// =====================================================================
+//  ИГРА
+// =====================================================================
+
+// ======================= Telegram SDK =======================
+const tg = window.Telegram?.WebApp ?? null;
+const inTelegram = !!(tg && tg.initData);
+const tgSupports = v => !!tg && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast(v);
+
+if (tg) {
+    tg.ready();
+    tg.expand();
+    if (tgSupports('7.7')) tg.disableVerticalSwipes();
+    if (tgSupports('6.1')) { tg.setHeaderColor('#1a120b'); tg.setBackgroundColor('#1a120b'); }
+}
+
+const ui = {
+    alert(msg) { return new Promise(res => tgSupports('6.2') ? tg.showAlert(msg, res) : (alert(msg), res())); },
+    confirm(title, message, okText) {
+        return new Promise(res => {
+            if (tgSupports('6.2')) tg.showPopup({ title, message, buttons: [{ id: 'ok', type: 'default', text: okText }, { type: 'cancel' }] }, id => res(id === 'ok'));
+            else res(confirm(`${title}\n\n${message}`));
+        });
+    },
+    haptic(type) { if (tgSupports('6.1')) tg.HapticFeedback.notificationOccurred(type); },
+    impact(s = 'light') { if (tgSupports('6.1')) tg.HapticFeedback.impactOccurred(s); },
+};
+const fmt = n => Math.floor(n).toLocaleString('ru-RU');
+const short = n => n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0).replace('.', ',') + 'к' : String(n);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const $ = id => document.getElementById(id);
+
+// ======================= Баланс =======================
+const BASE_MOVES = 15;
+const MOVES_PER_EXTRA_QUEST = 1;
+const MOVES_FOR_COMBO5 = 1;
+const BONUS_MOVES = 5;
+const MOVE_BONUS = 50;
+const LINE4_BONUS = 50;
+const COMBO5_BONUS = 150;
+const LEVELS_PER_CHAPTER = 10;
+
+const COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6'];
+const COLOR_NAMES = ['Красные', 'Синие', 'Зелёные', 'Жёлтые', 'Фиолетовые'];
+
+// Диапазоны [лёгкий, сложный]. Подобраны симуляцией «умного» игрока (перебирает все ходы):
+// обучение ≈ 90–100% побед, ур. 7–15 ≈ 75–90%, дальше ≈ 30–75%. Случайные ходы почти всегда проигрывают.
+const QUEST_RANGE = { res: [1300, 3300], color: [18, 34], run4: [4, 8], combo5: [2, 4.6] };
+const RAMP_LEVEL = 25;
+
+// ======================= Сюжет =======================
+const chapterOf = level => Math.floor((level - 1) / LEVELS_PER_CHAPTER);
+const stepOf = level => (level - 1) % LEVELS_PER_CHAPTER;
+const CAMPAIGN_LEVELS = CHAPTERS.length * LEVELS_PER_CHAPTER;
+const inCampaign = level => level <= CAMPAIGN_LEVELS;
+const chapterRes = level => RES[inCampaign(level) ? CHAPTERS[chapterOf(level)].res : 'gold'];
+
+let state = { level: 1, gold: 0, energy: 0, might: 0, herbs: 0, potion: 0, health: 0, best: 0, seenChapter: -1, finaleSeen: false };
+const banksHtml = () => Object.values(RES).map(r => `${r.icon} <b>${fmt(state[r.key] || 0)}</b>`).join(' · ');
+
+// ======================= Сохранение =======================
+const STORE_KEY = 'rgm_state_v1';
+const progressKey = s => (s.level || 1) * 1e9 + (s.gold ?? s.treasury ?? 0) + (s.energy || 0) + (s.might || 0) + (s.herbs || 0) + (s.potion || 0) + (s.health || 0);
+function saveState() {
+    const json = JSON.stringify(state);
+    try { localStorage.setItem(STORE_KEY, json); } catch (e) {}
+    if (tgSupports('6.9')) tg.CloudStorage.setItem(STORE_KEY, json, () => {});
+}
+function mergeState(raw) {
+    try {
+        const s = JSON.parse(raw);
+        if (!s || typeof s !== 'object') return;
+        // миграция старых форматов
+        if (s.gold === undefined && typeof s.treasury === 'number') s.gold = s.treasury;
+        if (s.seenChapter === undefined) s.seenChapter = s.introSeen ? chapterOf(s.level || 1) - 1 : -1;
+        ['treasury', 'introSeen', 'act2IntroSeen'].forEach(k => delete s[k]);
+        if (progressKey(s) >= progressKey(state)) state = { ...state, ...s };
+    } catch (e) {}
+}
+function loadState() {
+    return new Promise(res => {
+        try { const raw = localStorage.getItem(STORE_KEY); if (raw) mergeState(raw); } catch (e) {}
+        if (!tgSupports('6.9')) return res();
+        let done = false;
+        const finish = () => { if (!done) { done = true; res(); } };
+        tg.CloudStorage.getItem(STORE_KEY, (err, v) => { if (!err && v) mergeState(v); finish(); });
+        setTimeout(finish, 1500);
+    });
+}
+
+// ======================= Иллюстрации =======================
+function setupCanvas(cv, w, h) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    cv.width = w * dpr; cv.height = h * dpr;
+    const c = cv.getContext('2d');
+    c.setTransform(dpr * w / 160, 0, 0, dpr * h / 100, 0, 0);
+    return c;
+}
+// art = { ch, built }; ch === -1 — свободная игра после кампании
+function renderArt(c, art) {
+    c.save(); c.clearRect(0, 0, 160, 100);
+    c.beginPath(); c.rect(0, 0, 160, 100); c.clip();
+    if (art.ch < 0) drawCureChapter(c, 10); else CHAPTERS[art.ch].draw(c, art.built);
+    c.restore();
+}
+function animateArt(c, ch, from, to) {
+    return new Promise(res => {
+        const t0 = performance.now();
+        const step = t => {
+            const k = Math.min((t - t0) / 1000, 1);
+            renderArt(c, { ch, built: from });
+            c.save(); c.globalAlpha = k; renderArt(c, { ch, built: to }); c.restore();
+            k < 1 ? requestAnimationFrame(step) : res();
+        };
+        requestAnimationFrame(step);
+    });
+}
+const artCtx = setupCanvas($('artCanvas'), 112, 70);
+const modalArtEl = $('modalArt');
+const modalArtCtx = setupCanvas(modalArtEl, 280, 175);
+const currentArt = () => (inCampaign(state.level) ? { ch: chapterOf(state.level), built: stepOf(state.level) } : { ch: -1, built: 10 });
+
+function renderKingdom() {
+    const art = currentArt();
+    document.body.classList.toggle('act2', art.ch >= 0 && CHAPTERS[art.ch].id === 'dragon');
+    document.body.classList.toggle('plague', art.ch >= 0 && !!CHAPTERS[art.ch].plague && CHAPTERS[art.ch].id !== 'cure');
+    renderArt(artCtx, art);
+    if (art.ch < 0) {
+        $('stageName').textContent = '🏆 Королевство спасено!';
+        $('bankFill').style.width = '100%';
+        $('bankText').textContent = `Свободная игра · рекорд ${fmt(state.best)}`;
+        return;
+    }
+    const ch = CHAPTERS[art.ch];
+    $('stageName').textContent = `Гл. ${art.ch + 1}/${CHAPTERS.length} · ${ch.title}`;
+    $('bankBar').classList.toggle('energy', ch.res !== 'gold');
+    $('bankFill').style.width = `${art.built / LEVELS_PER_CHAPTER * 100}%`;
+    $('bankText').textContent = `${art.built}/${LEVELS_PER_CHAPTER} · далее: ${ch.steps[art.built]}`;
+}
+
+// ======================= Задания уровней =======================
+function mulberry32(a) {
+    return () => {
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        let t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+}
+const TUTORIAL = { 1: ['res'], 2: ['color'], 3: ['run4'], 4: ['res', 'color'], 5: ['color', 'run4'], 6: ['combo5'] };
+
+function generateLevel(level) {
+    const rng = mulberry32(level * 7919 + 13);
+    const step = stepOf(level);
+    // общий рост сложности + «пила» внутри главы: начало главы легче, финал — сложнее
+    const k = Math.min(1, (level - 1) / (RAMP_LEVEL - 1)) * (0.9 + 0.1 * step / 9);
+    let types = TUTORIAL[level];
+    const boss = !types && step === LEVELS_PER_CHAPTER - 1;      // 10-й уровень главы — испытание
+    if (!types) {
+        const pool = ['res', 'color', 'run4', 'combo5'];
+        for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+        types = pool.slice(0, boss ? 3 : 2);
+    }
+    const mult = types.length === 3 ? 0.88 : types.length === 2 ? 0.95 : 1;
+    const quests = types.map(type => {
+        const [a, b] = QUEST_RANGE[type];
+        let need = (a + (b - a) * k) * mult * (0.9 + rng() * 0.2);
+        need = type === 'res' ? Math.round(need / 50) * 50 : Math.max(1, Math.round(need));
+        const q = { type, need };
+        if (type === 'color') q.color = Math.floor(rng() * COLORS.length);
+        return q;
+    });
+    const moves = BASE_MOVES + (types.length - 1) * MOVES_PER_EXTRA_QUEST + (types.includes('combo5') ? MOVES_FOR_COMBO5 : 0);
+    return { quests, moves, boss };
+}
+
+// ======================= Состояние уровня =======================
+let score = 0;
+let moves = BASE_MOVES;
+let levelRes = RES.gold;
+let levelDef = { quests: [], moves: BASE_MOVES, boss: false };
+let stats = { colors: [0, 0, 0, 0, 0], run4: 0, combo5: 0 };
+let lastProgress = [];
+let grid = [];
+let selected = null;
+let busy = false;
+let levelOver = false;
+let gameSession = 0;
+
+function questProgress(q) {
+    switch (q.type) {
+        case 'res':    return score;
+        case 'color':  return stats.colors[q.color];
+        case 'run4':   return stats.run4;
+        case 'combo5': return stats.combo5;
+    }
+}
+const questDone = q => questProgress(q) >= q.need;
+const allQuestsDone = () => levelDef.quests.every(questDone);
+
+function questIcon(q) {
+    if (q.type === 'res') return `<span class="ico">${levelRes.icon}</span>`;
+    if (q.type === 'color') return `<span class="ico tile"><i style="background:${COLORS[q.color]}"></i></span>`;
+    if (q.type === 'run4') return `<span class="ico run4">${'<i></i>'.repeat(4)}</span>`;
+    return `<span class="ico combo5"><svg width="16" height="16" viewBox="0 0 15 15"><g fill="#f1c40f">
+        <rect x="0" y="0" width="4.4" height="4.4" rx="1"/><rect x="5.3" y="0" width="4.4" height="4.4" rx="1"/>
+        <rect x="10.6" y="0" width="4.4" height="4.4" rx="1"/><rect x="5.3" y="5.3" width="4.4" height="4.4" rx="1"/>
+        <rect x="5.3" y="10.6" width="4.4" height="4.4" rx="1"/></g></svg></span>`;
+}
+function questText(q) {
+    switch (q.type) {
+        case 'res':    return `${levelRes.name} — набрать ${fmt(q.need)}`;
+        case 'color':  return `${COLOR_NAMES[q.color]} фишки — собрать ${q.need}`;
+        case 'run4':   return `Линии из 4 фишек — собрать ${q.need}`;
+        case 'combo5': return `Комбинации из 5+ фишек (линия, Г, Т, крест) — собрать ${q.need}`;
+    }
+}
+function questListHtml(withProgress) {
+    return '<ul class="quest-list">' + levelDef.quests.map(q => {
+        const p = Math.min(questProgress(q), q.need);
+        const done = withProgress && questDone(q);
+        const prog = withProgress ? ` <b>${short(p)}/${short(q.need)}</b>` : '';
+        return `<li class="${done ? 'done' : ''}">${questIcon(q)}<span>${questText(q)}${prog}${done ? ' ✓' : ''}</span></li>`;
+    }).join('') + '</ul>';
+}
+
+function renderQuests() {
+    const box = $('quests');
+    box.innerHTML = levelDef.quests.map(q => {
+        const p = Math.min(questProgress(q), q.need);
+        return `<div class="quest ${questDone(q) ? 'done' : ''}">
+                    <div class="row">${questIcon(q)}<span class="num">${short(p)}/${short(q.need)}</span></div>
+                    <div class="bar"><div style="width:${p / q.need * 100}%"></div></div>
+                </div>`;
+    }).join('');
+    levelDef.quests.forEach((q, i) => {
+        const p = questProgress(q);
+        if (lastProgress[i] !== undefined && p > lastProgress[i] && lastProgress[i] < q.need) {
+            const el = box.children[i];
+            el.classList.add('bump');
+            setTimeout(() => el.classList.remove('bump'), 200);
+        }
+        lastProgress[i] = p;
+    });
+}
+
+let toastTimer = null;
+function toast(text) {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 700);
+}
+
+function rewardName(level = state.level) {
+    if (!inCampaign(level)) return null;
+    return CHAPTERS[chapterOf(level)].steps[stepOf(level)];
+}
+
+function updateHUD() {
+    $('level').textContent = state.level;
+    $('moves').textContent = moves;
+    $('curIcon').textContent = levelRes.icon;
+    $('curValue').textContent = fmt(score);
+    $('moves-box').classList.toggle('low', moves <= 3 && moves > 0);
+    renderQuests();
+    const reward = rewardName();
+    $('hint').textContent = reward ? `🎁 Награда за уровень: «${reward}»` : `Рекорд уровня: ${fmt(state.best)}`;
+}
+
+// ======================= Игровое поле =======================
+const canvas = $('gameCanvas');
+const ctx = canvas.getContext('2d');
+const GRID_SIZE = 8;
+const TILE_SIZE = 50;
+const dpr = Math.min(window.devicePixelRatio || 1, 3);
+canvas.width = GRID_SIZE * TILE_SIZE * dpr;
+canvas.height = GRID_SIZE * TILE_SIZE * dpr;
+ctx.scale(dpr, dpr);
+
+const randColor = () => COLORS[Math.floor(Math.random() * COLORS.length)];
+
+function initGrid() {
+    do {
+        grid = [];
+        for (let r = 0; r < GRID_SIZE; r++) {
+            grid[r] = [];
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let opts = COLORS;
+                if (c >= 2 && grid[r][c-1] === grid[r][c-2]) opts = opts.filter(x => x !== grid[r][c-1]);
+                if (r >= 2 && grid[r-1][c] === grid[r-2][c]) opts = opts.filter(x => x !== grid[r-1][c]);
+                grid[r][c] = opts[Math.floor(Math.random() * opts.length)];
+            }
+        }
+    } while (!hasPossibleMove());
+}
+
+function tileRect(x, y, w, h, rad) {
+    ctx.beginPath();
+    if (ctx.roundRect) { ctx.roundRect(x, y, w, h, rad); return; }
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+}
+
+// Фишки-самоцветы: объём за счёт градиента, блика и тени
+function gemFill(color, x, y) {
+    const g = ctx.createRadialGradient(x + 16, y + 14, 2, x + 25, y + 25, 30);
+    g.addColorStop(0, shade(color, 0.45)); g.addColorStop(0.55, color); g.addColorStop(1, shade(color, -0.45));
+    return g;
+}
+function draw() {
+    const S = TILE_SIZE;
+    ctx.clearRect(0, 0, GRID_SIZE * S, GRID_SIZE * S);
+    for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+            ctx.fillStyle = (r + c) % 2 === 0 ? '#34495e' : '#2c3e50';
+            ctx.fillRect(c * S, r * S, S, S);
+            const color = grid[r][c];
+            if (!color) continue;
+            const x = c * S, y = r * S;
+            ctx.fillStyle = 'rgba(0,0,0,0.3)'; tileRect(x + 5, y + 7, S - 9, S - 9, 11); ctx.fill();
+            ctx.fillStyle = gemFill(color, x, y); tileRect(x + 4, y + 4, S - 8, S - 8, 11); ctx.fill();
+            ctx.strokeStyle = shade(color, -0.35); ctx.lineWidth = 1.2; ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.ellipse(x + 18, y + 13, 9, 4, -0.35, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(x + 13, y + 12, 2, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+    if (selected) {
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(selected.c * S + 2, selected.r * S + 2, S - 4, S - 4);
+    }
+}
+
+// Совпадения: пересекающиеся линии одного цвета объединяются в «фигуры».
+// 4 фишки — всегда прямая линия из 4; 5+ — «комбинация из 5» (линия, Г, Т, крест).
+// Параллельные тройки рядом не склеиваются — у них нет общей фишки.
+function findGroups() {
+    const runs = [];
+    const scan = (get, idx) => {
+        for (let a = 0; a < GRID_SIZE; a++) {
+            let b = 0;
+            while (b < GRID_SIZE) {
+                const v = get(a, b);
+                let e = b;
+                while (v && e + 1 < GRID_SIZE && get(a, e + 1) === v) e++;
+                if (v && e - b + 1 >= 3) { const cs = []; for (let k = b; k <= e; k++) cs.push(idx(a, k)); runs.push(cs); }
+                b = e + 1;
+            }
+        }
+    };
+    scan((r, c) => grid[r][c], (r, c) => r * GRID_SIZE + c);
+    scan((c, r) => grid[r][c], (c, r) => r * GRID_SIZE + c);
+    const parent = runs.map((_, i) => i);
+    const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+    const owner = new Map();
+    runs.forEach((cs, i) => cs.forEach(cell => {
+        if (owner.has(cell)) parent[find(i)] = find(owner.get(cell));
+        else owner.set(cell, i);
+    }));
+    const shapes = new Map();
+    runs.forEach((cs, i) => {
+        const root = find(i);
+        if (!shapes.has(root)) shapes.set(root, { cells: new Set(), lines: 0 });
+        const sh = shapes.get(root);
+        cs.forEach(c => sh.cells.add(c));
+        sh.lines++;
+    });
+    return {
+        cells: [...owner.keys()].map(i => ({ r: Math.floor(i / GRID_SIZE), c: i % GRID_SIZE })),
+        shapes: [...shapes.values()].map(sh => ({ size: sh.cells.size, straight: sh.lines === 1 })),
+    };
+}
+const findMatches = () => findGroups().cells;
+function swap(a, b) { [grid[a.r][a.c], grid[b.r][b.c]] = [grid[b.r][b.c], grid[a.r][a.c]]; }
+
+function hasPossibleMove() {
+    for (let r = 0; r < GRID_SIZE; r++)
+        for (let c = 0; c < GRID_SIZE; c++)
+            for (const [dr, dc] of [[0, 1], [1, 0]]) {
+                const a = { r, c }, b = { r: r + dr, c: c + dc };
+                if (b.r >= GRID_SIZE || b.c >= GRID_SIZE) continue;
+                swap(a, b);
+                const ok = findMatches().length > 0;
+                swap(a, b);
+                if (ok) return true;
+            }
+    return false;
+}
+
+function shuffleBoard() {
+    const flat = grid.flat();
+    do {
+        for (let i = flat.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [flat[i], flat[j]] = [flat[j], flat[i]];
+        }
+        for (let i = 0; i < flat.length; i++) grid[Math.floor(i / GRID_SIZE)][i % GRID_SIZE] = flat[i];
+    } while (findMatches().length > 0 || !hasPossibleMove());
+}
+
+async function resolveBoard() {
+    let combo = 0;
+    for (;;) {
+        const { cells: matches, shapes } = findGroups();
+        if (matches.length === 0) break;
+        combo++;
+        score += matches.length * 10 * combo;
+        matches.forEach(({ r, c }) => { stats.colors[COLORS.indexOf(grid[r][c])]++; });
+        const big = shapes.filter(sh => sh.size >= 5);
+        const n4 = shapes.filter(sh => sh.size === 4).length;
+        const n5 = big.length;
+        stats.run4 += n4;
+        stats.combo5 += n5;
+        score += n4 * LINE4_BONUS + n5 * COMBO5_BONUS;
+        if (n5) {
+            const top = big.reduce((a, b) => (b.size > a.size ? b : a));
+            toast(top.straight ? `Линия из ${top.size}! 🔥` : `Комбо из ${top.size} фишек! 🔥`);
+            ui.impact('heavy');
+        } else if (n4) { toast('Линия из 4!'); ui.impact('medium'); }
+        else if (combo >= 3) toast(`Каскад ×${combo}!`);
+        updateHUD();
+        ui.haptic('success');
+        matches.forEach(({ r, c }) => { grid[r][c] = null; });
+        draw();
+        await sleep(150);
+        for (let c = 0; c < GRID_SIZE; c++) {
+            let write = GRID_SIZE - 1;
+            for (let r = GRID_SIZE - 1; r >= 0; r--) {
+                if (grid[r][c] !== null) { grid[write][c] = grid[r][c]; if (write !== r) grid[r][c] = null; write--; }
+            }
+            for (let r = write; r >= 0; r--) grid[r][c] = randColor();
+        }
+        draw();
+        await sleep(200);
+    }
+    if (!hasPossibleMove()) { shuffleBoard(); draw(); }
+}
+
+// ======================= Модальные окна =======================
+function showModal({ title, html = '', art = null, buttons = [] }) {
+    $('modalTitle').textContent = title;
+    $('modalBody').innerHTML = html;
+    modalArtEl.style.display = art ? 'block' : 'none';
+    if (art) renderArt(modalArtCtx, art);
+    const box = $('modalButtons');
+    box.innerHTML = '';
+    for (const b of buttons) {
+        const el = document.createElement('button');
+        el.className = `btn ${b.cls || 'btn-main'}`;
+        el.textContent = b.text;
+        el.addEventListener('click', b.onClick);
+        box.appendChild(el);
+    }
+    $('overlay').classList.add('show');
+}
+function hideModal() { $('overlay').classList.remove('show'); tg?.MainButton.hide(); }
+
+function stepListHtml(chIdx, built) {
+    const ch = CHAPTERS[chIdx];
+    return '<ul class="stage-list">' + ch.steps.map((s, i) => {
+        const cls = i < built ? 'done' : i === built ? 'cur' : '';
+        const mark = i < built ? '✅' : i === built ? '🎁' : '🔒';
+        return `<li class="${cls}">${mark} ${i + 1}. ${s}</li>`;
+    }).join('') + '</ul>';
+}
+function chapterListHtml() {
+    const cur = inCampaign(state.level) ? chapterOf(state.level) : CHAPTERS.length;
+    return '<ul class="chapter-list">' + CHAPTERS.map((ch, i) =>
+        `<li class="${i < cur ? 'done' : i === cur ? 'cur' : ''}">${i < cur ? '✅' : i === cur ? '▶' : '🔒'} ${ch.title}</li>`).join('') + '</ul>';
+}
+
+// ---------- Сюжет ----------
+function showPreLevel() {
+    if (inCampaign(state.level)) {
+        const chIdx = chapterOf(state.level);
+        if (state.seenChapter < chIdx) return showChapterIntro(chIdx);
+    } else if (!state.finaleSeen) return showFinale();
+    showBriefingModal();
+}
+
+function showChapterIntro(chIdx) {
+    const ch = CHAPTERS[chIdx];
+    showModal({
+        title: ch.intro.title,
+        art: { ch: chIdx, built: stepOf(state.level) },
+        html: `<div class="stats">Глава ${chIdx + 1} из ${CHAPTERS.length}: <b>${ch.title}</b> · ${LEVELS_PER_CHAPTER} уровней</div>
+               <p>${ch.intro.text}</p>
+               ${chIdx === 0 ? `<p>${RES[ch.res].name} засчитывается <b>только за пройденный уровень</b>. Проиграешь — добытое сгорит 🔥</p>` : ''}`,
+        buttons: [{ text: 'Вперёд! ▶', onClick: () => { state.seenChapter = chIdx; saveState(); showPreLevel(); } }],
+    });
+}
+
+function showFinale() {
+    ui.haptic('success');
+    showModal({
+        title: '🏆 Королевство спасено!',
+        art: { ch: -1, built: 10 },
+        html: `<p>Замок отстроен и обставлен, принцесса спасена, враг разбит, чума побеждена. <b>Ты — величайший герой королевства!</b></p>
+               <div class="stats">Пройдено уровней: <b>${CAMPAIGN_LEVELS}</b><br>${banksHtml()}</div>
+               <p>Новые главы истории уже в пути! А пока — свободная игра на рекорды.</p>`,
+        buttons: [{ text: 'Продолжить ▶', onClick: () => { state.finaleSeen = true; saveState(); showPreLevel(); } }],
+    });
+    showShareButton();
+}
+
+function showKingdomInfo() {
+    if (busy || levelOver) return;
+    const art = currentArt();
+    showModal({
+        title: art.ch < 0 ? '🏆 Королевство процветает!' : `Глава ${art.ch + 1}: ${CHAPTERS[art.ch].title}`,
+        art,
+        html: `<div class="stats">Уровень <b>${state.level}</b><br>${banksHtml()}</div>
+               ${art.ch >= 0 ? stepListHtml(art.ch, art.built) : ''}
+               <div class="stats">Вся история:</div>${chapterListHtml()}`,
+        buttons: [{ text: 'Продолжить', cls: 'btn-gray', onClick: hideModal }],
+    });
+}
+
+function showBriefingModal() {
+    const R = levelRes, reward = rewardName();
+    showModal({
+        title: `Уровень ${state.level}`,
+        art: currentArt(),
+        html: `${levelDef.boss ? '<div class="badge">⚔️ Финал главы</div>' : ''}
+               ${reward ? `<p>Награда: <b>«${reward}»</b></p>` : ''}
+               <p>Выполни все задания за <b>${levelDef.moves} ходов</b>:</p>
+               ${questListHtml(false)}
+               <div class="stats">Линия из 4: +${LINE4_BONUS} ${R.icon} · комбо из 5+: +${COMBO5_BONUS} ${R.icon} · лишний ход: +${MOVE_BONUS} ${R.icon}<br>
+               <span class="burn">Не пройдёшь уровень — добытое ${R.gen} сгорит!</span></div>`,
+        buttons: [{ text: 'Играть ▶', onClick: hideModal }],
+    });
+}
+
+// ---------- Победа ----------
+async function winLevel() {
+    levelOver = true;
+    const R = levelRes;
+    const bonus = moves * MOVE_BONUS;
+    const total = score + bonus;
+    const tasksHtml = questListHtml(true);
+    const finished = state.level;
+    const chIdx = inCampaign(finished) ? chapterOf(finished) : -1;
+    const step = stepOf(finished);
+    state[R.key] = (state[R.key] || 0) + total;
+    state.best = Math.max(state.best, score);
+    state.level++;
+    saveState();
+    renderKingdom();
+    ui.haptic('success');
+
+    const chapterDone = chIdx >= 0 && step === LEVELS_PER_CHAPTER - 1;
+    const next = { text: `Уровень ${state.level} ▶`, onClick: () => startLevel(true) };
+    const resultHtml = `<div class="stats">Добыто: <b>${fmt(score)}</b> + бонус за ${moves} ход(ов): <b>${fmt(bonus)}</b> → <b>+${fmt(total)} ${R.icon}</b></div>`;
+
+    if (chIdx < 0) {
+        showModal({ title: `⭐ Уровень ${finished} пройден!`, art: currentArt(), html: tasksHtml + resultHtml, buttons: [next] });
+        showShareButton();
+        return;
+    }
+    const ch = CHAPTERS[chIdx];
+    const resultModal = chapterDone
+        ? { title: `🎉 Глава «${ch.title}» завершена!`, art: { ch: chIdx, built: LEVELS_PER_CHAPTER },
+            html: `${resultHtml}<p>${chIdx + 1 < CHAPTERS.length ? `Впереди глава ${chIdx + 2}: <b>${CHAPTERS[chIdx + 1].title}</b>` : 'Это была последняя глава!'}</p>`, buttons: [next] }
+        : { title: `⭐ Уровень ${finished} пройден!`, art: { ch: chIdx, built: step + 1 },
+            html: `${tasksHtml}${resultHtml}<div class="stats">Следующая награда: <b>«${ch.steps[step + 1]}»</b></div>`, buttons: [next] };
+
+    // Сначала — появление новой детали
+    showModal({
+        title: `✨ ${ch.verb}: ${ch.steps[step].replace(/!$/, '')}!`,
+        art: { ch: chIdx, built: step },
+        html: `<div class="stats">Глава «${ch.title}» · ${step + 1}/${LEVELS_PER_CHAPTER}</div>`,
+        buttons: [{ text: 'Далее', onClick: () => showModal(resultModal) }],
+    });
+    showShareButton();
+    await animateArt(modalArtCtx, chIdx, step, step + 1);
+}
+
+// ---------- Ходы закончились ----------
+function outOfMoves() {
+    levelOver = true;
+    const R = levelRes;
+    const left = levelDef.quests.filter(q => !questDone(q)).length;
+    const reward = rewardName();
+    showModal({
+        title: 'Ходы закончились!',
+        html: `<p>Не выполнено заданий: <b>${left} из ${levelDef.quests.length}</b>. Ещё ${BONUS_MOVES} ходов — и победа может быть твоей!</p>
+               ${questListHtml(true)}
+               <div class="stats">${reward ? `Награда «${reward}» почти твоя!<br>` : ''}<span class="burn">Если сдашься, ${fmt(score)} ${R.icon} сгорят 🔥</span></div>`,
+        buttons: [
+            { text: `+${BONUS_MOVES} ходов за 50 ⭐️ Stars`, cls: 'btn-stars', onClick: buyMovesWithStars },
+            { text: `+${BONUS_MOVES} ходов за рекламу 📺`, cls: 'btn-ad', onClick: watchAdForMoves },
+            { text: `Сдаться (−${fmt(score)} ${R.icon})`, cls: 'btn-gray', onClick: giveUp },
+        ],
+    });
+}
+
+function giveUp() {
+    const R = levelRes;
+    ui.haptic('error');
+    showModal({
+        title: R.burn,
+        art: currentArt(),
+        html: `<p><b>${fmt(score)} ${R.icon}</b> потеряно.</p>
+               <p>Попробуй уровень ${state.level} ещё раз${rewardName() ? ` — награда «${rewardName()}» ждёт` : ''}!</p>`,
+        buttons: [{ text: `Повторить уровень ${state.level}`, onClick: () => startLevel(true) }],
+    });
+}
+
+function checkLevelEnd() {
+    if (levelOver) return;
+    if (allQuestsDone()) winLevel();
+    else if (moves <= 0) outOfMoves();
+}
+
+function continueWithMoves(n) {
+    moves += n;
+    levelOver = false;
+    updateHUD();
+    hideModal();
+}
+
+function startLevel(showBriefing = false) {
+    gameSession++;
+    levelRes = chapterRes(state.level);
+    levelDef = generateLevel(state.level);
+    score = 0;
+    stats = { colors: [0, 0, 0, 0, 0], run4: 0, combo5: 0 };
+    lastProgress = [];
+    moves = levelDef.moves;
+    selected = null;
+    busy = false;
+    levelOver = false;
+    hideModal();
+    initGrid();
+    renderKingdom();
+    updateHUD();
+    draw();
+    if (showBriefing) showPreLevel();
+}
+
+function shareText() {
+    if (!inCampaign(state.level)) return `Я спас королевство в Royal Gold Miner! 🏆 Уровень ${state.level}`;
+    const ch = CHAPTERS[chapterOf(state.level)];
+    return `Royal Gold Miner: глава ${chapterOf(state.level) + 1} «${ch.title}», уровень ${state.level}! 👑`;
+}
+function showShareButton() {
+    if (!tg || !inTelegram) return;
+    tg.MainButton.setText('ПОДЕЛИТЬСЯ УСПЕХОМ 👑');
+    tg.MainButton.show();
+}
+
+// ======================= Ввод =======================
+function cellFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    const border = canvas.clientLeft;
+    const inner = rect.width - border * 2;
+    const x = e.clientX - rect.left - border;
+    const y = e.clientY - rect.top - border;
+    const cell = inner / GRID_SIZE;
+    const c = Math.floor(x / cell), r = Math.floor(y / cell);
+    if (r < 0 || c < 0 || r >= GRID_SIZE || c >= GRID_SIZE) return null;
+    return { r, c, cell };
+}
+
+async function trySwap(a, b) {
+    busy = true;
+    selected = null;
+    moves--;
+    updateHUD();
+    swap(a, b);
+    draw();
+    if (findMatches().length > 0) {
+        await resolveBoard();
+    } else {
+        ui.haptic('error');
+        await sleep(150);
+        swap(a, b);
+    }
+    draw();
+    busy = false;
+    checkLevelEnd();
+}
+
+let pointerStart = null;
+const canPlay = () => !busy && !levelOver && moves > 0;
+
+canvas.addEventListener('pointerdown', e => {
+    if (!canPlay()) return;
+    const cell = cellFromEvent(e);
+    if (cell) pointerStart = { ...cell, x: e.clientX, y: e.clientY };
+});
+
+canvas.addEventListener('pointerup', e => {
+    if (!pointerStart || !canPlay()) { pointerStart = null; return; }
+    const start = pointerStart;
+    pointerStart = null;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > start.cell * 0.4) {
+        const t = Math.abs(dx) > Math.abs(dy)
+            ? { r: start.r, c: start.c + Math.sign(dx) }
+            : { r: start.r + Math.sign(dy), c: start.c };
+        if (t.r >= 0 && t.c >= 0 && t.r < GRID_SIZE && t.c < GRID_SIZE) trySwap(start, t);
+        return;
+    }
+    const curCell = { r: start.r, c: start.c };
+    if (!selected) { selected = curCell; ui.impact(); }
+    else if (selected.r === curCell.r && selected.c === curCell.c) selected = null;
+    else if (Math.abs(selected.r - curCell.r) + Math.abs(selected.c - curCell.c) === 1) { trySwap(selected, curCell); return; }
+    else selected = curCell;
+    draw();
+});
+
+$('kingdom').addEventListener('click', showKingdomInfo);
+
+// ======================= Монетизация =======================
+// Ссылку на счёт создаёт бэкенд (createInvoiceLink, currency "XTR").
+const INVOICE_ENDPOINT = '/api/invoice/moves';   // TODO: ваш эндпоинт
+
+async function buyMovesWithStars() {
+    if (!inTelegram || !tgSupports('6.1')) { ui.alert('Покупка доступна только внутри Telegram.'); return; }
+    const session = gameSession;
+    try {
+        const resp = await fetch(INVOICE_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ initData: tg.initData }),
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const { invoiceLink } = await resp.json();
+        tg.openInvoice(invoiceLink, status => {
+            if (status === 'paid' && session === gameSession) { continueWithMoves(BONUS_MOVES); ui.haptic('success'); }
+            else if (status === 'failed') ui.alert('Оплата не прошла.');
+        });
+    } catch (e) {
+        ui.alert('Не удалось создать счёт. Попробуйте позже.');
+    }
+}
+
+let adBusy = false;
+async function watchAdForMoves() {
+    if (adBusy) return;
+    adBusy = true;
+    const session = gameSession;
+    try {
+        if (window.Adsgram) {
+            const ad = window.Adsgram.init({ blockId: 'YOUR_BLOCK_ID' });  // TODO
+            const result = await ad.show();
+            if (result.done && session === gameSession) continueWithMoves(BONUS_MOVES);
+        } else {
+            const ok = await ui.confirm('Просмотр рекламы', 'Демо-режим: рекламный SDK не подключён. Начислить ходы?', 'Да');
+            if (ok && session === gameSession) continueWithMoves(BONUS_MOVES);
+        }
+    } catch (e) {
+        ui.alert('Реклама недоступна, попробуйте позже.');
+    } finally {
+        adBusy = false;
+    }
+}
+
+if (tg) {
+    tg.MainButton.onClick(() => { if (tgSupports('6.7')) tg.switchInlineQuery(shareText(), ['users', 'groups']); });
+}
+
+// ======================= Старт =======================
+(async () => {
+    await loadState();
+    startLevel(true);
+})();
+})();
+</script>
+</body>
+</html>
