@@ -259,7 +259,7 @@
 </div>
 
 <div class="col" id="hud">
-    <div class="ui-box">Ур. <span id="level">1</span></div>
+    <div class="ui-box"><span id="lvlLabel">Ур.</span> <span id="level">1</span></div>
     <div class="ui-box" id="cur-box"><span id="curIcon">👑</span> <span id="curValue">0</span></div>
     <div class="ui-box" id="moves-box">⏳ <span id="moves">15</span></div>
 </div>
@@ -2372,9 +2372,9 @@ function roomLight(c) {
 //  ГЛАВЫ СЮЖЕТА (по 10 уровней)
 // ---------------------------------------------------------------------
 const RES = {
-    gold:   { key: 'gold',   icon: '👑', name: 'Золото',  gen: 'золото',  burn: '🔥 Золото сгорело' },
-    energy: { key: 'energy', icon: '⚡', name: 'Энергия', gen: 'энергии', burn: '🔥 Энергия иссякла' },
-    might:  { key: 'might',  icon: '⚔️', name: 'Сила',    gen: 'силы',    burn: '🔥 Сила потеряна' },
+    gold:   { key: 'gold',   icon: '👑', name: 'Золото',  gen: 'золота',  burn: '🔥 Золото сгорело', lose: 'добытое золото сгорит' },
+    energy: { key: 'energy', icon: '⚡', name: 'Энергия', gen: 'энергии', burn: '🔥 Энергия иссякла', lose: 'добытая энергия иссякнет' },
+    might:  { key: 'might',  icon: '⚔️', name: 'Сила',    gen: 'силы',    burn: '🔥 Сила потеряна', lose: 'добытая сила будет потеряна' },
 };
 const CHAPTERS = [
     {
@@ -2605,9 +2605,9 @@ function drawCureChapter(c, b) {
 }
 
 // ---------- Главы ----------
-RES.herbs = { key: 'herbs', icon: '🌿', name: 'Травы', gen: 'трав', burn: '🥀 Травы завяли' };
-RES.potion = { key: 'potion', icon: '🧪', name: 'Зелье', gen: 'зелья', burn: '💧 Зелье пролилось' };
-RES.health = { key: 'health', icon: '💚', name: 'Здоровье', gen: 'здоровья', burn: '💔 Здоровье потеряно' };
+RES.herbs = { key: 'herbs', icon: '🌿', name: 'Травы', gen: 'трав', burn: '🥀 Травы завяли', lose: 'собранные травы завянут' };
+RES.potion = { key: 'potion', icon: '🧪', name: 'Зелье', gen: 'зелья', burn: '💧 Зелье пролилось', lose: 'сваренное зелье прольётся' };
+RES.health = { key: 'health', icon: '💚', name: 'Здоровье', gen: 'здоровья', burn: '💔 Здоровье потеряно', lose: 'добытое здоровье будет потеряно' };
 CHAPTERS.push(
     {
         id: 'hospital', title: 'Лечебница', res: 'gold', verb: 'Построено', plague: true,
@@ -2668,8 +2668,21 @@ const ui = {
     haptic(type) { if (tgSupports('6.1')) tg.HapticFeedback.notificationOccurred(type); },
     impact(s = 'light') { if (tgSupports('6.1')) tg.HapticFeedback.impactOccurred(s); },
 };
-const fmt = n => Math.floor(n).toLocaleString('ru-RU');
-const short = n => n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0).replace('.', ',') + 'к' : String(n);
+// ======================= Язык / Language =======================
+// Русский — для тех, у кого Telegram на русском (а также украинском, белорусском, казахском); остальным — английский.
+// Игрок может переключить язык вручную (окно королевства → кнопка 🌐).
+const LANG = (() => {
+    try { const s = localStorage.getItem('gk_lang'); if (s === 'ru' || s === 'en') return s; } catch (e) {}
+    const lc = String(tg?.initDataUnsafe?.user?.language_code || navigator.language || 'en').toLowerCase();
+    return /^(ru|uk|be|kk)/.test(lc) ? 'ru' : 'en';
+})();
+const EN = LANG === 'en';
+const tr = (ru, en) => (EN ? en : ru);
+const pl = (n, one, many) => (n === 1 ? one : many);          // English plural: 1 move / 2 moves
+document.documentElement.lang = LANG;
+function setLang(l) { try { localStorage.setItem('gk_lang', l); } catch (e) {} location.reload(); }
+const fmt = n => Math.floor(n).toLocaleString(tr('ru-RU', 'en-US'));
+const short = n => n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0).replace('.', tr(',', '.')) + tr('к', 'k') : String(n);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const $ = id => document.getElementById(id);
 
@@ -2684,7 +2697,105 @@ const COMBO5_BONUS = 150;
 const LEVELS_PER_CHAPTER = 10;
 
 const COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6'];
-const COLOR_NAMES = ['Красные', 'Синие', 'Зелёные', 'Жёлтые', 'Фиолетовые'];
+// ---------- English texts for the story (applied when the game language is English) ----------
+const EN_DATA = {
+    res: {
+        gold:   { name: 'Gold',   gen: 'gold',   burn: '🔥 Gold burned' },
+        energy: { name: 'Energy', gen: 'energy', burn: '🔥 Energy drained' },
+        might:  { name: 'Might',  gen: 'might',  burn: '🔥 Might lost' },
+        herbs:  { name: 'Herbs',  gen: 'herbs',  burn: '🥀 Herbs withered' },
+        potion: { name: 'Potion', gen: 'potion', burn: '💧 Potion spilled' },
+        health: { name: 'Health', gen: 'health', burn: '💔 Health lost' },
+    },
+    ch: {
+        castle: { title: 'Castle', verb: 'Built',
+            steps: ['Foundation on the cliff', 'Gatehouse', 'Fortress walls', 'Palas — the main palace', 'Windows and balconies', 'Square tower', 'Tall towers', 'Graceful turrets', 'Blue slate roofs', 'Golden spires and banners'],
+            intro: { title: '👑 The kingdom lies in ruins!', text: 'Enemies destroyed the king\'s castle. Build a new one — a snow-white palace on a cliff high in the Alps! Every level you win adds a new part of the castle.' } },
+        room0: { title: 'Grand Hall', verb: 'Placed',
+            steps: ['Stone wall cladding', 'Marble floor', 'Grand staircase', 'Columns', 'Portrait of the king', 'Red carpet', 'Flower vases', 'Grandfather clock', 'Suit of armor', 'Crystal chandelier'],
+            intro: { title: '🏰 The castle is built!', text: 'The palace is beautiful outside, but empty inside. Furnish <b>15 rooms</b> — 10 items in each. Let\'s start with the Grand Hall. The main entrance is the face of the palace — guests should gasp at the door!' } },
+        room1: { title: 'Study', verb: 'Placed',
+            steps: ['Oak panels', 'Parquet floor', 'Bookcases', 'Map of the kingdom', 'Persian rug', 'Leather armchair', 'Writing desk', 'Desk lamp', 'Globe', 'Treasure chest'],
+            intro: { title: '🛋️ New room: Study', text: 'This is where the king handles affairs of state.' } },
+        room2: { title: 'Kitchen', verb: 'Placed',
+            steps: ['Tiled walls', 'Stone floor', 'Kitchen cabinets', 'Sink', 'Stove', 'Copper pots', 'Fridge', 'Bread oven', 'Kitchen table', 'Fruit basket'],
+            intro: { title: '🛋️ New room: Kitchen', text: 'The royal cook is already sharpening the knives.' } },
+        room3: { title: 'Dining Room', verb: 'Placed',
+            steps: ['Silk wallpaper', 'Herringbone parquet', 'Windows with curtains', 'China cabinet', 'Rug', 'Chairs', 'Long table', 'Table setting', 'Candelabras', 'Chandelier'],
+            intro: { title: '🛋️ New room: Dining Room', text: 'Guests will gather here for the royal dinner.' } },
+        room4: { title: 'Fireplace Lounge', verb: 'Placed',
+            steps: ['Striped wallpaper', 'Parquet floor', 'Fireplace', 'Painting above the fireplace', 'Grandfather clock', 'Rug', 'Armchairs', 'Floor lamp', 'Coffee table', 'Sofa'],
+            intro: { title: '🛋️ New room: Fireplace Lounge', text: 'A cozy place for long winter evenings.' } },
+        room5: { title: 'King\'s Bedroom', verb: 'Placed',
+            steps: ['Burgundy wallpaper', 'Parquet floor', 'Portrait', 'Mirror', 'Wardrobe', 'Rug', 'Nightstands', 'Canopy bed', 'Chest', 'Chandelier'],
+            intro: { title: '🛋️ New room: King\'s Bedroom', text: 'The king needs a good night\'s sleep after all his deeds.' } },
+        room6: { title: 'Princess\'s Bedroom', verb: 'Placed',
+            steps: ['Pink wallpaper', 'Light parquet', 'Window with curtains', 'Wardrobe', 'Rug', 'Dressing table', 'Canopy bed', 'Favorite doll', 'Flowers', 'Chandelier'],
+            intro: { title: '🛋️ New room: Princess\'s Bedroom', text: 'The princess dreams of a fairy-tale room.' } },
+        room7: { title: 'Playroom', verb: 'Placed',
+            steps: ['Bright wallpaper', 'Soft puzzle floor', 'Kites', 'Bookshelf', 'Dollhouse', 'Rocking horse', 'Kids\' table', 'Balls', 'Toy box', 'Balloons'],
+            intro: { title: '🛋️ New room: Playroom', text: 'Future heirs need a place to play.' } },
+        room8: { title: 'Music Room', verb: 'Placed',
+            steps: ['Paneled walls', 'Herringbone parquet', 'Stage for musicians', 'Portrait of a composer', 'Grand piano', 'Harp', 'Cello', 'Music stands', 'Chairs for the audience', 'Chandelier'],
+            intro: { title: '🛋️ New room: Music Room', text: 'A stage, a grand piano, a harp and a cello — the court musicians are waiting!' } },
+        room9: { title: 'Winter Garden', verb: 'Placed',
+            steps: ['Glass walls', 'Tiled floor', 'Flower beds', 'Fountain', 'Palm tree', 'Lemon tree', 'Orange tree', 'Wicker chairs', 'Tea table', 'Birdcage'],
+            intro: { title: '🛋️ New room: Winter Garden', text: 'Palms and lemons bloom even in winter.' } },
+        room10: { title: 'BBQ Patio', verb: 'Placed',
+            steps: ['Stone fence', 'Wooden deck', 'Flower pots', 'Barbecue grill', 'Chairs', 'Dining table', 'Sun lounger', 'Sun umbrella', 'Fire pit', 'String lights'],
+            intro: { title: '🛋️ New room: BBQ Patio', text: 'Summer evenings outdoors with a view of the Alps.' } },
+        room11: { title: 'Servants\' Room', verb: 'Placed',
+            steps: ['Wood paneling', 'Plank floor', 'Washbasin', 'Lockers', 'Bunk bed', 'Table', 'Lamp', 'Stools', 'Coat rack', 'Chest'],
+            intro: { title: '🛋️ New room: Servants\' Room', text: 'The loyal servants deserve a cozy corner.' } },
+        room12: { title: 'Guest Bedroom', verb: 'Placed',
+            steps: ['Wallpaper', 'Parquet floor', 'Painting', 'Wardrobe', 'Rug', 'Flower vase', 'Nightstands', 'Bed', 'Armchair', 'Floor lamp'],
+            intro: { title: '🛋️ New room: Guest Bedroom', text: 'For ambassadors and noble guests of the kingdom.' } },
+        room13: { title: 'Laundry Room', verb: 'Placed',
+            steps: ['Tiled walls', 'Tiled floor', 'Detergent shelf', 'Washing machine', 'Second washing machine', 'Dryer', 'Storage racks', 'Ironing board', 'Drying rack', 'Laundry baskets'],
+            intro: { title: '🛋️ New room: Laundry Room', text: 'Washers, dryers and racks — the royal linen is always fresh.' } },
+        room14: { title: 'Ballroom', verb: 'Placed',
+            steps: ['Mirrored walls', 'Herringbone parquet', 'Columns', 'Royal coat of arms', 'Velvet curtains', 'Orchestra stage', 'Banquettes', 'Champagne fountain', 'Candelabras', 'Crystal chandeliers'],
+            intro: { title: '🛋️ New room: Ballroom', text: 'The final touch: a hall for the royal ball!' } },
+        dragon: { title: 'Dragon', verb: 'Done',
+            steps: ['Find the dragon\'s lair', 'Forge a magic sword', 'Get an enchanted shield', 'Pierce the scales', 'Wound a paw', 'Break a wing', 'Put out the flames', 'Break a horn', 'Stun the dragon', 'Defeat the dragon'],
+            intro: { title: '🐉 Trouble in the kingdom!', text: 'The palace is ready, the ball was a success… but that very night <b>a dragon kidnapped the princess</b> and locked her in a tower! Now levels give you <b>⚡ energy</b> for the fight.' } },
+        army: { title: 'Army', verb: 'Enlisted',
+            steps: ['Militia', 'Spearmen', 'Archers', 'Swordsmen', 'Crossbowmen', 'Halberdiers', 'Armored knights', 'Cavalry', 'Standard-bearer and drummer', 'Royal Guard'],
+            intro: { title: '⚔️ Enemies at the border!', text: 'The princess is home, but a neighboring king thinks we are weak after the dragon fight and is marching on the castle. <b>Raise an army!</b>' } },
+        guns: { title: 'Artillery', verb: 'Ready',
+            steps: ['Powder magazine', 'Cannonballs', 'Falconet', 'Culverin', 'Bombard', 'Mortars', 'Muskets', 'Arquebuses', 'Siege cannon', 'Battery on the walls'],
+            intro: { title: '💣 We need cannons!', text: 'The army is ready, but the enemy has siege towers. Without cannons and muskets the walls won\'t hold. <b>Arm the kingdom!</b>' } },
+        battle: { title: 'Battle for the Castle', verb: 'Done',
+            steps: ['Scouting', 'First volley', 'Repel the gate assault', 'Burn the siege tower', 'Cavalry counterattack', 'Hold the walls', 'Flank attack', 'Capture enemy cannons', 'Crush the enemy guard', 'Victory!'],
+            intro: { title: '🔥 The enemy is at the gates!', text: 'The enemy army has reached the castle. Now levels give you the army\'s <b>⚔️ might</b>. Repel the assault and defend the kingdom!' } },
+        hospital: { title: 'Infirmary', verb: 'Built',
+            steps: ['Site by the river', 'Stone foundation', 'Timber-framed walls', 'Tiled roof', 'Windows and doors', 'Bell tower', 'Clean water well', 'Apothecary garden', 'Cart for the sick', 'Sign and lights'],
+            intro: { title: '☠️ The plague has come!', text: 'The battle had barely ended when a terrible disease crept through the villages. People are coughing, the streets are empty. First of all, we need an <b>infirmary</b>!' } },
+        school: { title: 'School of Healers', verb: 'Ready',
+            steps: ['Stone lecture hall', 'Plank floor', 'Anatomy board', 'Cabinet of medical books', 'Skeleton on a stand', 'Lecturer\'s desk', 'Healer teacher', 'Benches for students', 'Students', 'Graduate doctors'],
+            intro: { title: '🩺 We need doctors!', text: 'The infirmary is built, but there is no one to treat people. Open a school and <b>train healers</b> — in plague doctor masks they are not afraid of the disease.' } },
+        herbs: { title: 'Healing Herb Garden', verb: 'Grown',
+            steps: ['Dig the beds', 'Chamomile', 'Mint', 'Sage', 'Lavender', 'St John\'s wort', 'Calendula', 'Well and watering', 'Greenhouse', 'Harvest'],
+            intro: { title: '🌿 Healers need herbs', text: 'You can\'t brew potions without healing herbs. Plant a garden and grow chamomile, mint, sage and more. Now levels give you <b>🌿 herbs</b>.' } },
+        lab: { title: 'Potion Lab', verb: 'Ready',
+            steps: ['Stone vaults', 'Stone floor', 'Shelves of flasks', 'Dried herbs under the ceiling', 'Alembic', 'Cauldron on the fire', 'Alchemist\'s table', 'Mortar and pestle', 'Recipe book', 'Crate of finished potions'],
+            intro: { title: '🧪 Time to brew potions!', text: 'The herbs are gathered and dried. Set up a lab and brew <b>healing potions</b> against the plague. Now you collect <b>🧪 potion</b>.' } },
+        cure: { title: 'Healing the Kingdom', verb: 'Done',
+            steps: ['Open the infirmary', 'Hand out masks', 'Fumigate the streets with herbs', 'Cure the children', 'Cure the elderly', 'Cure the soldiers', 'Clean the wells', 'Cure the villages', 'Cure the capital', 'The kingdom is healthy!'],
+            intro: { title: '💚 Let\'s heal the kingdom!', text: 'The healers are trained, the potions are ready. Time to save people — house by house, village by village. Now you collect <b>💚 health</b>.' } },
+    },
+};
+if (EN) {
+    Object.entries(EN_DATA.res).forEach(([k, v]) => { if (RES[k]) Object.assign(RES[k], v); });
+    CHAPTERS.forEach(ch => {
+        const t = EN_DATA.ch[ch.id];
+        if (!t) return;
+        Object.assign(ch, t);
+        if (ch.room) ch.room.name = t.title;
+    });
+}
+
+const COLOR_NAMES = tr(['Красные', 'Синие', 'Зелёные', 'Жёлтые', 'Фиолетовые'], ['Red', 'Blue', 'Green', 'Yellow', 'Purple']);
 
 // Диапазоны [лёгкий, сложный]. Подобраны симуляцией «умного» игрока (перебирает все ходы):
 // обучение ≈ 90–100% побед, ур. 7–15 ≈ 75–90%, дальше ≈ 30–75%. Случайные ходы почти всегда проигрывают.
@@ -2776,7 +2887,7 @@ const currentArt = () => (inCampaign(state.level) ? { ch: chapterOf(state.level)
 let lastModalArt = null;
 function openArtViewer(art) {
     const ov = document.createElement('div'); ov.id = 'artViewer';
-    ov.innerHTML = '<div class="av-hint">Нажмите на картинку, чтобы приблизить · ведите пальцем, чтобы рассмотреть</div><canvas></canvas><button class="av-close">✕</button>';
+    ov.innerHTML = '<div class="av-hint">' + tr('Нажмите на картинку, чтобы приблизить · ведите пальцем, чтобы рассмотреть', 'Tap the picture to zoom in · drag to look around') + '</div><canvas></canvas><button class="av-close">✕</button>';
     document.body.appendChild(ov);
     const cv = ov.querySelector('canvas');
     const W = Math.min(window.innerWidth - 12, (window.innerHeight - 90) * 1.6), H = W / 1.6;
@@ -2822,16 +2933,16 @@ function renderKingdom() {
     document.body.classList.toggle('plague', art.ch >= 0 && !!CHAPTERS[art.ch].plague && CHAPTERS[art.ch].id !== 'cure');
     renderArt(artCtx, art);
     if (art.ch < 0) {
-        $('stageName').textContent = '🏆 Королевство спасено!';
+        $('stageName').textContent = tr('🏆 Королевство спасено!', '🏆 The kingdom is saved!');
         $('bankFill').style.width = '100%';
-        $('bankText').textContent = `Свободная игра · рекорд ${fmt(state.best)}`;
+        $('bankText').textContent = tr(`Свободная игра · рекорд ${fmt(state.best)}`, `Free play · best ${fmt(state.best)}`);
         return;
     }
     const ch = CHAPTERS[art.ch];
-    $('stageName').textContent = `Гл. ${art.ch + 1}/${CHAPTERS.length} · ${ch.title}`;
+    $('stageName').textContent = `${tr('Гл.', 'Ch.')} ${art.ch + 1}/${CHAPTERS.length} · ${ch.title}`;
     $('bankBar').classList.toggle('energy', ch.res !== 'gold');
     $('bankFill').style.width = `${art.built / LEVELS_PER_CHAPTER * 100}%`;
-    $('bankText').textContent = `${art.built}/${LEVELS_PER_CHAPTER} · далее: ${ch.steps[art.built]}`;
+    $('bankText').textContent = `${art.built}/${LEVELS_PER_CHAPTER} · ${tr('далее', 'next')}: ${ch.steps[art.built]}`;
 }
 
 // ======================= Задания уровней =======================
@@ -2905,10 +3016,10 @@ function questIcon(q) {
 }
 function questText(q) {
     switch (q.type) {
-        case 'res':    return `${levelRes.name} — набрать ${fmt(q.need)}`;
-        case 'color':  return `${COLOR_NAMES[q.color]} фишки — собрать ${q.need}`;
-        case 'run4':   return `Линии из 4 фишек — собрать ${q.need}`;
-        case 'combo5': return `Комбинации из 5+ фишек (линия, Г, Т, крест) — собрать ${q.need}`;
+        case 'res':    return tr(`${levelRes.name} — набрать ${fmt(q.need)}`, `${levelRes.name} — collect ${fmt(q.need)}`);
+        case 'color':  return tr(`${COLOR_NAMES[q.color]} фишки — собрать ${q.need}`, `${COLOR_NAMES[q.color]} gems — collect ${q.need}`);
+        case 'run4':   return tr(`Линии из 4 фишек — собрать ${q.need}`, `Lines of 4 gems — make ${q.need}`);
+        case 'combo5': return tr(`Комбинации из 5+ фишек (линия, Г, Т, крест) — собрать ${q.need}`, `Combos of 5+ gems (line, L, T, cross) — make ${q.need}`);
     }
 }
 function questListHtml(withProgress) {
@@ -2958,12 +3069,12 @@ function updateHUD() {
     if (mode === 'blitz') {
         const left = blitzLeft();
         $('level').textContent = '⚡';
-        $('moves').textContent = left + ' с';
+        $('moves').textContent = left + tr(' с', 's');
         $('curIcon').textContent = '⭐';
         $('curValue').textContent = fmt(score);
         $('moves-box').classList.toggle('low', left <= 10 && left > 0);
-        $('quests').innerHTML = `<div class="quest"><div class="row">⚡ Блиц · рекорд ${fmt(state.blitz.best)}</div></div>`;
-        $('hint').textContent = armed ? (armed === 'hammer' ? '🔨 Нажми на камень' : '💣 Нажми на камень') : 'Собирай как можно больше — время идёт!';
+        $('quests').innerHTML = `<div class="quest"><div class="row">⚡ ${tr('Блиц · рекорд', 'Blitz · best')} ${fmt(state.blitz.best)}</div></div>`;
+        $('hint').textContent = armed ? (armed === 'hammer' ? tr('🔨 Нажми на камень', '🔨 Tap a gem') : tr('💣 Нажми на камень', '💣 Tap a gem')) : tr('Собирай как можно больше — время идёт!', 'Match as much as you can — the clock is ticking!');
         return;
     }
     $('level').textContent = state.level;
@@ -2973,8 +3084,8 @@ function updateHUD() {
     $('moves-box').classList.toggle('low', moves <= 3 && moves > 0);
     renderQuests();
     const reward = rewardName();
-    $('hint').textContent = armed ? (armed === 'hammer' ? '🔨 Нажми на камень, чтобы разбить его' : '💣 Нажми на камень — взорвётся квадрат 3×3')
-        : reward ? `🎁 Награда за уровень: «${reward}»` : `Рекорд уровня: ${fmt(state.best)}`;
+    $('hint').textContent = armed ? (armed === 'hammer' ? tr('🔨 Нажми на камень, чтобы разбить его', '🔨 Tap a gem to smash it') : tr('💣 Нажми на камень — взорвётся квадрат 3×3', '💣 Tap a gem — a 3×3 square explodes'))
+        : reward ? tr(`🎁 Награда за уровень: «${reward}»`, `🎁 Level reward: “${reward}”`) : tr(`Рекорд уровня: ${fmt(state.best)}`, `Best score: ${fmt(state.best)}`);
 }
 
 // ======================= Игровое поле =======================
@@ -3137,10 +3248,10 @@ async function resolveBoard() {
         score += n4 * LINE4_BONUS + n5 * COMBO5_BONUS;
         if (n5) {
             const top = big.reduce((a, b) => (b.size > a.size ? b : a));
-            toast(top.straight ? `Линия из ${top.size}! 🔥` : `Комбо из ${top.size} фишек! 🔥`);
+            toast(top.straight ? tr(`Линия из ${top.size}! 🔥`, `Line of ${top.size}! 🔥`) : tr(`Комбо из ${top.size} фишек! 🔥`, `${top.size}-gem combo! 🔥`));
             ui.impact('heavy');
-        } else if (n4) { toast('Линия из 4!'); ui.impact('medium'); }
-        else if (combo >= 3) toast(`Каскад ×${combo}!`);
+        } else if (n4) { toast(tr('Линия из 4!', 'Line of 4!')); ui.impact('medium'); }
+        else if (combo >= 3) toast(tr(`Каскад ×${combo}!`, `Cascade ×${combo}!`));
         updateHUD();
         ui.haptic('success');
         matches.forEach(({ r, c }) => { grid[r][c] = null; });
@@ -3200,22 +3311,25 @@ function showChapterIntro(chIdx) {
     showModal({
         title: ch.intro.title,
         art: { ch: chIdx, built: stepOf(state.level) },
-        html: `<div class="stats">Глава ${chIdx + 1} из ${CHAPTERS.length}: <b>${ch.title}</b> · ${LEVELS_PER_CHAPTER} уровней</div>
+        html: `<div class="stats">${tr(`Глава ${chIdx + 1} из ${CHAPTERS.length}`, `Chapter ${chIdx + 1} of ${CHAPTERS.length}`)}: <b>${ch.title}</b> · ${LEVELS_PER_CHAPTER} ${tr('уровней', 'levels')}</div>
                <p>${ch.intro.text}</p>
-               ${chIdx === 0 ? `<p>${RES[ch.res].name} засчитывается <b>только за пройденный уровень</b>. Проиграешь — добытое сгорит 🔥</p>` : ''}`,
-        buttons: [{ text: 'Вперёд! ▶', onClick: () => { state.seenChapter = chIdx; saveState(); showPreLevel(); } }],
+               ${chIdx === 0 ? tr(`<p>${RES[ch.res].name} засчитывается <b>только за пройденный уровень</b>. Проиграешь — добытое сгорит 🔥</p>`, `<p>${RES[ch.res].name} counts <b>only when you win the level</b>. Lose — and what you collected burns 🔥</p>`) : ''}`,
+        buttons: [{ text: tr('Вперёд! ▶', 'Let\'s go! ▶'), onClick: () => { state.seenChapter = chIdx; saveState(); showPreLevel(); } }],
     });
 }
 
 function showFinale() {
     ui.haptic('success');
     showModal({
-        title: '🏆 Королевство спасено!',
+        title: tr('🏆 Королевство спасено!', '🏆 The kingdom is saved!'),
         art: { ch: -1, built: 10 },
-        html: `<p>Замок отстроен и обставлен, принцесса спасена, враг разбит, чума побеждена. <b>Ты — величайший герой королевства!</b></p>
+        html: tr(`<p>Замок отстроен и обставлен, принцесса спасена, враг разбит, чума побеждена. <b>Ты — величайший герой королевства!</b></p>
                <div class="stats">Пройдено уровней: <b>${CAMPAIGN_LEVELS}</b><br>${banksHtml()}</div>
                <p>Новые главы истории уже в пути! А пока — свободная игра на рекорды.</p>`,
-        buttons: [{ text: 'Продолжить ▶', onClick: () => { state.finaleSeen = true; saveState(); showPreLevel(); } }],
+               `<p>The castle is built and furnished, the princess is saved, the enemy is defeated and the plague is gone. <b>You are the greatest hero of the kingdom!</b></p>
+               <div class="stats">Levels completed: <b>${CAMPAIGN_LEVELS}</b><br>${banksHtml()}</div>
+               <p>New chapters of the story are on the way! Until then — free play for high scores.</p>`),
+        buttons: [{ text: tr('Продолжить ▶', 'Continue ▶'), onClick: () => { state.finaleSeen = true; saveState(); showPreLevel(); } }],
     });
     showShareButton();
 }
@@ -3224,27 +3338,30 @@ function showKingdomInfo() {
     if (busy || levelOver) return;
     const art = currentArt();
     showModal({
-        title: art.ch < 0 ? '🏆 Королевство процветает!' : `Глава ${art.ch + 1}: ${CHAPTERS[art.ch].title}`,
+        title: art.ch < 0 ? tr('🏆 Королевство процветает!', '🏆 The kingdom prospers!') : `${tr('Глава', 'Chapter')} ${art.ch + 1}: ${CHAPTERS[art.ch].title}`,
         art,
-        html: `<div class="stats">Уровень <b>${state.level}</b><br>${banksHtml()}</div>
+        html: `<div class="stats">${tr('Уровень', 'Level')} <b>${state.level}</b><br>${banksHtml()}</div>
                ${art.ch >= 0 ? stepListHtml(art.ch, art.built) : ''}
-               <div class="stats">Вся история:</div>${chapterListHtml()}`,
-        buttons: [{ text: 'Продолжить', cls: 'btn-gray', onClick: hideModal }],
+               <div class="stats">${tr('Вся история:', 'The whole story:')}</div>${chapterListHtml()}`,
+        buttons: [
+            { text: tr('Продолжить', 'Continue'), cls: 'btn-gray', onClick: hideModal },
+            { text: tr('🌐 English', '🌐 Русский'), cls: 'btn-gray', onClick: () => setLang(EN ? 'ru' : 'en') },
+        ],
     });
 }
 
 function showBriefingModal() {
     const R = levelRes, reward = rewardName();
     showModal({
-        title: `Уровень ${state.level}`,
+        title: `${tr('Уровень', 'Level')} ${state.level}`,
         art: currentArt(),
-        html: `${levelDef.boss ? '<div class="badge">⚔️ Финал главы</div>' : ''}
-               ${reward ? `<p>Награда: <b>«${reward}»</b></p>` : ''}
-               <p>Выполни все задания за <b>${levelDef.moves} ходов</b>:</p>
+        html: `${levelDef.boss ? `<div class="badge">⚔️ ${tr('Финал главы', 'Chapter finale')}</div>` : ''}
+               ${reward ? tr(`<p>Награда: <b>«${reward}»</b></p>`, `<p>Reward: <b>“${reward}”</b></p>`) : ''}
+               ${tr(`<p>Выполни все задания за <b>${levelDef.moves} ходов</b>:</p>`, `<p>Complete all goals in <b>${levelDef.moves} moves</b>:</p>`)}
                ${questListHtml(false)}
-               <div class="stats">Линия из 4: +${LINE4_BONUS} ${R.icon} · комбо из 5+: +${COMBO5_BONUS} ${R.icon} · лишний ход: +${MOVE_BONUS} ${R.icon}<br>
-               <span class="burn">Не пройдёшь уровень — добытое ${R.gen} сгорит!</span></div>`,
-        buttons: [{ text: 'Играть ▶', onClick: hideModal }],
+               <div class="stats">${tr('Линия из 4', 'Line of 4')}: +${LINE4_BONUS} ${R.icon} · ${tr('комбо из 5+', '5+ combo')}: +${COMBO5_BONUS} ${R.icon} · ${tr('лишний ход', 'spare move')}: +${MOVE_BONUS} ${R.icon}<br>
+               <span class="burn">${tr(`Не пройдёшь уровень — ${R.lose}!`, `Fail the level and the ${R.gen} you collected burns!`)}</span></div>`,
+        buttons: [{ text: tr('Играть ▶', 'Play ▶'), onClick: hideModal }],
     });
 }
 
@@ -3268,27 +3385,28 @@ async function winLevel() {
     ui.haptic('success');
 
     const chapterDone = chIdx >= 0 && step === LEVELS_PER_CHAPTER - 1;
-    const next = { text: `Уровень ${state.level} ▶`, onClick: () => startLevel(true) };
-    const resultHtml = `<div class="stats">Добыто: <b>${fmt(score)}</b> + бонус за ${moves} ход(ов): <b>${fmt(bonus)}</b> → <b>+${fmt(total)} ${R.icon}</b></div>${streakHtml}`;
+    const next = { text: `${tr('Уровень', 'Level')} ${state.level} ▶`, onClick: () => startLevel(true) };
+    const resultHtml = tr(`<div class="stats">Добыто: <b>${fmt(score)}</b> + бонус за ${moves} ход(ов): <b>${fmt(bonus)}</b> → <b>+${fmt(total)} ${R.icon}</b></div>`,
+        `<div class="stats">Collected: <b>${fmt(score)}</b> + bonus for ${moves} spare ${pl(moves, 'move', 'moves')}: <b>${fmt(bonus)}</b> → <b>+${fmt(total)} ${R.icon}</b></div>`) + streakHtml;
 
     if (chIdx < 0) {
-        showModal({ title: `⭐ Уровень ${finished} пройден!`, art: currentArt(), html: tasksHtml + resultHtml, buttons: [next] });
+        showModal({ title: tr(`⭐ Уровень ${finished} пройден!`, `⭐ Level ${finished} complete!`), art: currentArt(), html: tasksHtml + resultHtml, buttons: [next] });
         showShareButton();
         return;
     }
     const ch = CHAPTERS[chIdx];
     const resultModal = chapterDone
-        ? { title: `🎉 Глава «${ch.title}» завершена!`, art: { ch: chIdx, built: LEVELS_PER_CHAPTER },
-            html: `${resultHtml}<p>${chIdx + 1 < CHAPTERS.length ? `Впереди глава ${chIdx + 2}: <b>${CHAPTERS[chIdx + 1].title}</b>` : 'Это была последняя глава!'}</p>`, buttons: [next] }
-        : { title: `⭐ Уровень ${finished} пройден!`, art: { ch: chIdx, built: step + 1 },
-            html: `${tasksHtml}${resultHtml}<div class="stats">Следующая награда: <b>«${ch.steps[step + 1]}»</b></div>`, buttons: [next] };
+        ? { title: tr(`🎉 Глава «${ch.title}» завершена!`, `🎉 Chapter “${ch.title}” complete!`), art: { ch: chIdx, built: LEVELS_PER_CHAPTER },
+            html: `${resultHtml}<p>${chIdx + 1 < CHAPTERS.length ? `${tr(`Впереди глава ${chIdx + 2}`, `Next up — chapter ${chIdx + 2}`)}: <b>${CHAPTERS[chIdx + 1].title}</b>` : tr('Это была последняя глава!', 'That was the last chapter!')}</p>`, buttons: [next] }
+        : { title: tr(`⭐ Уровень ${finished} пройден!`, `⭐ Level ${finished} complete!`), art: { ch: chIdx, built: step + 1 },
+            html: `${tasksHtml}${resultHtml}<div class="stats">${tr('Следующая награда', 'Next reward')}: <b>${tr(`«${ch.steps[step + 1]}»`, `“${ch.steps[step + 1]}”`)}</b></div>`, buttons: [next] };
 
     // Сначала — появление новой детали
     showModal({
         title: `✨ ${ch.verb}: ${ch.steps[step].replace(/!$/, '')}!`,
         art: { ch: chIdx, built: step },
-        html: `<div class="stats">Глава «${ch.title}» · ${step + 1}/${LEVELS_PER_CHAPTER}</div>`,
-        buttons: [{ text: 'Далее', onClick: () => showModal(resultModal) }],
+        html: `<div class="stats">${tr(`Глава «${ch.title}»`, `Chapter “${ch.title}”`)} · ${step + 1}/${LEVELS_PER_CHAPTER}</div>`,
+        buttons: [{ text: tr('Далее', 'Next'), onClick: () => showModal(resultModal) }],
     });
     showShareButton();
     await animateArt(modalArtCtx, chIdx, step, step + 1);
@@ -3301,15 +3419,15 @@ function outOfMoves() {
     const left = levelDef.quests.filter(q => !questDone(q)).length;
     const reward = rewardName();
     showModal({
-        title: 'Ходы закончились!',
-        html: `<p>Не выполнено заданий: <b>${left} из ${levelDef.quests.length}</b>. Ещё ${BONUS_MOVES} ходов — и победа может быть твоей!</p>
+        title: tr('Ходы закончились!', 'Out of moves!'),
+        html: `${tr(`<p>Не выполнено заданий: <b>${left} из ${levelDef.quests.length}</b>. Ещё ${BONUS_MOVES} ходов — и победа может быть твоей!</p>`, `<p>Goals left: <b>${left} of ${levelDef.quests.length}</b>. ${BONUS_MOVES} more moves — and victory could be yours!</p>`)}
                ${questListHtml(true)}
-               <div class="stats">${reward ? `Награда «${reward}» почти твоя!<br>` : ''}<span class="burn">Если сдашься, ${fmt(score)} ${R.icon} сгорят 🔥</span></div>`,
+               <div class="stats">${reward ? tr(`Награда «${reward}» почти твоя!<br>`, `The “${reward}” reward is almost yours!<br>`) : ''}<span class="burn">${tr(`Если сдашься, ${fmt(score)} ${R.icon} сгорят 🔥`, `If you give up, ${fmt(score)} ${R.icon} will burn 🔥`)}</span></div>`,
         buttons: [
-            ...(state.inv.moves5 > 0 ? [{ text: `⏳ +${BONUS_MOVES} ходов из запаса (есть ${state.inv.moves5})`, onClick: () => { state.inv.moves5--; saveState(); updateToolbar(); continueWithMoves(BONUS_MOVES); } }] : []),
-            { text: `+${BONUS_MOVES} ходов за 50 ⭐️ Stars`, cls: 'btn-stars', onClick: buyMovesWithStars },
-            ...(window.Adsgram ? [{ text: `+${BONUS_MOVES} ходов за рекламу 📺`, cls: 'btn-ad', onClick: watchAdForMoves }] : []),
-            { text: `Сдаться (−${fmt(score)} ${R.icon})`, cls: 'btn-gray', onClick: giveUp },
+            ...(state.inv.moves5 > 0 ? [{ text: tr(`⏳ +${BONUS_MOVES} ходов из запаса (есть ${state.inv.moves5})`, `⏳ +${BONUS_MOVES} moves from stock (you have ${state.inv.moves5})`), onClick: () => { state.inv.moves5--; saveState(); updateToolbar(); continueWithMoves(BONUS_MOVES); } }] : []),
+            { text: tr(`+${BONUS_MOVES} ходов за 50 ⭐️ Stars`, `+${BONUS_MOVES} moves for 50 ⭐️ Stars`), cls: 'btn-stars', onClick: buyMovesWithStars },
+            ...(window.Adsgram ? [{ text: tr(`+${BONUS_MOVES} ходов за рекламу 📺`, `+${BONUS_MOVES} moves for an ad 📺`), cls: 'btn-ad', onClick: watchAdForMoves }] : []),
+            { text: tr(`Сдаться (−${fmt(score)} ${R.icon})`, `Give up (−${fmt(score)} ${R.icon})`), cls: 'btn-gray', onClick: giveUp },
         ],
     });
 }
@@ -3320,9 +3438,9 @@ function giveUp() {
     showModal({
         title: R.burn,
         art: currentArt(),
-        html: `<p><b>${fmt(score)} ${R.icon}</b> потеряно.</p>${streakOnLose()}
-               <p>Попробуй уровень ${state.level} ещё раз${rewardName() ? ` — награда «${rewardName()}» ждёт` : ''}!</p>`,
-        buttons: [{ text: `Повторить уровень ${state.level}`, onClick: () => startLevel(true) }],
+        html: `<p><b>${fmt(score)} ${R.icon}</b> ${tr('потеряно', 'lost')}.</p>${streakOnLose()}
+               ${tr(`<p>Попробуй уровень ${state.level} ещё раз${rewardName() ? ` — награда «${rewardName()}» ждёт` : ''}!</p>`, `<p>Try level ${state.level} again${rewardName() ? ` — the “${rewardName()}” reward is waiting` : ''}!</p>`)}`,
+        buttons: [{ text: tr(`Повторить уровень ${state.level}`, `Retry level ${state.level}`), onClick: () => startLevel(true) }],
     });
 }
 
@@ -3363,13 +3481,13 @@ function startLevel(showBriefing = false) {
 }
 
 function shareText() {
-    if (!inCampaign(state.level)) return `Я спас королевство в Gem Kingdom! 🏆 Уровень ${state.level}`;
+    if (!inCampaign(state.level)) return tr(`Я спас королевство в Gem Kingdom! 🏆 Уровень ${state.level}`, `I saved the kingdom in Gem Kingdom! 🏆 Level ${state.level}`);
     const ch = CHAPTERS[chapterOf(state.level)];
-    return `Gem Kingdom: глава ${chapterOf(state.level) + 1} «${ch.title}», уровень ${state.level}! 👑`;
+    return tr(`Gem Kingdom: глава ${chapterOf(state.level) + 1} «${ch.title}», уровень ${state.level}! 👑`, `Gem Kingdom: chapter ${chapterOf(state.level) + 1} “${ch.title}”, level ${state.level}! 👑`);
 }
 function showShareButton() {
     if (!tg || !inTelegram) return;
-    tg.MainButton.setText('ПОДЕЛИТЬСЯ УСПЕХОМ 👑');
+    tg.MainButton.setText(tr('ПОДЕЛИТЬСЯ УСПЕХОМ 👑', 'SHARE YOUR SUCCESS 👑'));
     tg.MainButton.show();
 }
 
@@ -3449,12 +3567,12 @@ const APP_LINK = 'https://t.me/GemKingdomBot/GemKingdom';
 // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
 function buyMovesWithStars() {
-    if (!inTelegram || !tgSupports('6.1')) { ui.alert('Покупка доступна только внутри Telegram.'); return; }
-    if (!INVOICE_LINK) { ui.alert('Покупка ходов скоро появится!'); return; }
+    if (!inTelegram || !tgSupports('6.1')) { ui.alert(tr('Покупка доступна только внутри Telegram.', 'Purchases are only available inside Telegram.')); return; }
+    if (!INVOICE_LINK) { ui.alert(tr('Покупка ходов скоро появится!', 'Buying moves is coming soon!')); return; }
     const session = gameSession;
     tg.openInvoice(INVOICE_LINK, status => {
         if (status === 'paid' && session === gameSession) { continueWithMoves(BONUS_MOVES); ui.haptic('success'); }
-        else if (status === 'failed') ui.alert('Оплата не прошла. Звёзды не списаны.');
+        else if (status === 'failed') ui.alert(tr('Оплата не прошла. Звёзды не списаны.', 'Payment failed. No Stars were charged.'));
     });
 }
 
@@ -3469,11 +3587,11 @@ async function watchAdForMoves() {
             const result = await ad.show();
             if (result.done && session === gameSession) continueWithMoves(BONUS_MOVES);
         } else {
-            const ok = await ui.confirm('Просмотр рекламы', 'Демо-режим: рекламный SDK не подключён. Начислить ходы?', 'Да');
+            const ok = await ui.confirm(tr('Просмотр рекламы', 'Watch an ad'), tr('Демо-режим: рекламный SDK не подключён. Начислить ходы?', 'Demo mode: the ad SDK is not connected. Give the moves?'), tr('Да', 'Yes'));
             if (ok && session === gameSession) continueWithMoves(BONUS_MOVES);
         }
     } catch (e) {
-        ui.alert('Реклама недоступна, попробуйте позже.');
+        ui.alert(tr('Реклама недоступна, попробуйте позже.', 'Ads are unavailable, please try again later.'));
     } finally {
         adBusy = false;
     }
@@ -3495,9 +3613,9 @@ function ensureExtras() {
     state.blitz = { best: 0, day: '', got: [], ...(state.blitz || {}) };
 }
 const INV_INFO = {
-    hammer: { icon: '🔨', name: 'Молот', gen: 'Молот' },
-    bomb:   { icon: '💣', name: 'Бомба', gen: 'Бомба' },
-    moves5: { icon: '⏳', name: '+5 ходов', gen: '+5 ходов' },
+    hammer: { icon: '🔨', name: tr('Молот', 'Hammer') },
+    bomb:   { icon: '💣', name: tr('Бомба', 'Bomb') },
+    moves5: { icon: '⏳', name: tr('+5 ходов', '+5 moves') },
 };
 function rewardHtml(r) {
     const parts = [];
@@ -3543,16 +3661,18 @@ function armBooster(kind) {
     if (!state.inv[kind]) {
         showModal({
             title: `${INV_INFO[kind].icon} ${INV_INFO[kind].name}`,
-            html: `<p>${kind === 'hammer' ? 'Молот разбивает один любой камень.' : 'Бомба взрывает квадрат 3×3 камня.'} Ход при этом не тратится.</p>
+            html: tr(`<p>${kind === 'hammer' ? 'Молот разбивает один любой камень.' : 'Бомба взрывает квадрат 3×3 камня.'} Ход при этом не тратится.</p>
                    <p>Сейчас бустеров нет. Их дают: 🎁 ежедневная награда, 🎡 колесо фортуны, 🏆 испытания и 🧩 пазлы.</p>`,
-            buttons: [{ text: 'Понятно', cls: 'btn-gray', onClick: hideModal }],
+                   `<p>${kind === 'hammer' ? 'The Hammer smashes any single gem.' : 'The Bomb blows up a 3×3 square of gems.'} It doesn't use a move.</p>
+                   <p>You have none right now. Get them from: 🎁 the daily gift, 🎡 the wheel of fortune, 🏆 challenges and 🧩 puzzles.</p>`),
+            buttons: [{ text: tr('Понятно', 'Got it'), cls: 'btn-gray', onClick: hideModal }],
         });
         return;
     }
     armed = kind;
     ui.impact();
     updateToolbar();
-    $('hint').textContent = kind === 'hammer' ? '🔨 Нажми на камень, чтобы разбить его' : '💣 Нажми на камень — взорвётся квадрат 3×3';
+    $('hint').textContent = kind === 'hammer' ? tr('🔨 Нажми на камень, чтобы разбить его', '🔨 Tap a gem to smash it') : tr('💣 Нажми на камень — взорвётся квадрат 3×3', '💣 Tap a gem — a 3×3 square explodes');
 }
 async function useBooster(cell) {
     const kind = armed;
@@ -3573,7 +3693,7 @@ async function useBooster(cell) {
     score += cells.length * 10;
     state.inv[kind]--;
     saveState();
-    toast(kind === 'bomb' ? 'Бум! 💣' : 'Трах! 🔨');
+    toast(kind === 'bomb' ? tr('Бум! 💣', 'Boom! 💣') : tr('Трах! 🔨', 'Smash! 🔨'));
     updateHUD(); updateToolbar();
     draw();
     await sleep(120);
@@ -3598,21 +3718,21 @@ function showDaily(after) {
     const day = avail ? dailyNextDay() : state.daily.day;
     const cells = DAILY.map((r, i) => {
         const d = i + 1, cls = d < day || (!avail && d === day) ? 'got' : d === day ? 'cur' : '';
-        return `<div class="dcell ${cls}"><div class="dd">День ${d}</div><div class="dr">${['hammer', 'bomb', 'moves5'].filter(k => r[k]).map(k => INV_INFO[k].icon + (r[k] > 1 ? '×' + r[k] : '')).join(' ')}</div></div>`;
+        return `<div class="dcell ${cls}"><div class="dd">${tr('День', 'Day')} ${d}</div><div class="dr">${['hammer', 'bomb', 'moves5'].filter(k => r[k]).map(k => INV_INFO[k].icon + (r[k] > 1 ? '×' + r[k] : '')).join(' ')}</div></div>`;
     }).join('');
     const done = () => { hideModal(); after?.(); };
     showModal({
-        title: '🎁 Ежедневная награда',
+        title: tr('🎁 Ежедневная награда', '🎁 Daily gift'),
         html: `<div class="dgrid">${cells}</div>
-               <p>${avail ? `Сегодня: <b>${rewardHtml(DAILY[day - 1])}</b>` : 'Сегодняшняя награда уже получена. Приходи завтра!'}</p>
-               <div class="stats">Заходи каждый день подряд — на 7-й день большой сундук. Пропуск дня начинает отсчёт заново.</div>`,
+               <p>${avail ? `${tr('Сегодня', 'Today')}: <b>${rewardHtml(DAILY[day - 1])}</b>` : tr('Сегодняшняя награда уже получена. Приходи завтра!', 'You\'ve already claimed today\'s gift. Come back tomorrow!')}</p>
+               <div class="stats">${tr('Заходи каждый день подряд — на 7-й день большой сундук. Пропуск дня начинает отсчёт заново.', 'Come back every day in a row — day 7 brings a big chest. Missing a day starts the count over.')}</div>`,
         buttons: avail
-            ? [{ text: 'Забрать 🎁', onClick: () => {
+            ? [{ text: tr('Забрать 🎁', 'Claim 🎁'), onClick: () => {
                     state.daily = { last: todayStr(), day };
                     giveReward(DAILY[day - 1]);
-                    showModal({ title: '🎉 Награда получена!', html: `<p><b>${rewardHtml(DAILY[day - 1])}</b></p><div class="stats">День ${day} из 7</div>`, buttons: [{ text: 'Отлично!', onClick: done }] });
+                    showModal({ title: tr('🎉 Награда получена!', '🎉 Gift claimed!'), html: `<p><b>${rewardHtml(DAILY[day - 1])}</b></p><div class="stats">${tr(`День ${day} из 7`, `Day ${day} of 7`)}</div>`, buttons: [{ text: tr('Отлично!', 'Great!'), onClick: done }] });
                 } }]
-            : [{ text: 'Закрыть', cls: 'btn-gray', onClick: done }],
+            : [{ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: done }],
     });
 }
 
@@ -3654,14 +3774,14 @@ function showWheel(resultText) {
     if (state.wheel.adDay !== todayStr()) { state.wheel.adDay = todayStr(); state.wheel.ads = 0; }
     const free = wheelFree(), adsLeft = WHEEL_ADS_PER_DAY - state.wheel.ads;
     const buttons = [];
-    if (free) buttons.push({ text: 'Крутить бесплатно 🎡', onClick: () => spinWheel('free') });
-    else if (adsLeft > 0) buttons.push({ text: `Ещё спин за рекламу 📺 (${adsLeft})`, cls: 'btn-ad', onClick: () => spinWheel('ad') });
-    buttons.push({ text: 'Закрыть', cls: 'btn-gray', onClick: hideModal });
+    if (free) buttons.push({ text: tr('Крутить бесплатно 🎡', 'Free spin 🎡'), onClick: () => spinWheel('free') });
+    else if (adsLeft > 0) buttons.push({ text: tr(`Ещё спин за рекламу 📺 (${adsLeft})`, `Extra spin for an ad 📺 (${adsLeft})`), cls: 'btn-ad', onClick: () => spinWheel('ad') });
+    buttons.push({ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal });
     showModal({
-        title: '🎡 Колесо фортуны',
+        title: tr('🎡 Колесо фортуны', '🎡 Wheel of fortune'),
         html: `<canvas id="wheelCv" class="wheel"></canvas>
                ${resultText ? `<p>${resultText}</p>` : ''}
-               <div class="stats">${free ? 'Бесплатный спин раз в день' : adsLeft > 0 ? 'Бесплатный спин уже использован — приходи завтра или посмотри рекламу' : 'На сегодня спины закончились — приходи завтра!'}</div>`,
+               <div class="stats">${free ? tr('Бесплатный спин раз в день', 'One free spin a day') : adsLeft > 0 ? tr('Бесплатный спин уже использован — приходи завтра или посмотри рекламу', 'Free spin used — come back tomorrow or watch an ad') : tr('На сегодня спины закончились — приходи завтра!', 'No spins left today — come back tomorrow!')}</div>`,
         buttons,
     });
     const cv = $('wheelCv'); const px = Math.round(260 * Math.min(window.devicePixelRatio || 1, 2)); cv.width = cv.height = px;
@@ -3700,7 +3820,7 @@ async function spinWheel(kind) {
     wheelSpinning = false;
     const r = WHEEL[idx].r;
     giveReward(r);
-    showWheel(`${idx === WHEEL.length - 1 ? '👑 <b>ДЖЕКПОТ!</b> ' : '🎉 Выигрыш: '}<b>${rewardHtml(r)}</b>`);
+    showWheel(`${idx === WHEEL.length - 1 ? `👑 <b>${tr('ДЖЕКПОТ!', 'JACKPOT!')}</b> ` : tr('🎉 Выигрыш: ', '🎉 You won: ')}<b>${rewardHtml(r)}</b>`);
 }
 // Реклама за награду: Adsgram или демо-подтверждение
 async function showAdReward() {
@@ -3710,8 +3830,8 @@ async function showAdReward() {
             const result = await ad.show();
             return !!result.done;
         }
-        return await ui.confirm('Просмотр рекламы', 'Демо-режим: рекламный SDK не подключён. Дать спин?', 'Да');
-    } catch (e) { ui.alert('Реклама недоступна, попробуйте позже.'); return false; }
+        return await ui.confirm(tr('Просмотр рекламы', 'Watch an ad'), tr('Демо-режим: рекламный SDK не подключён. Дать спин?', 'Demo mode: the ad SDK is not connected. Give a spin?'), tr('Да', 'Yes'));
+    } catch (e) { ui.alert(tr('Реклама недоступна, попробуйте позже.', 'Ads are unavailable, please try again later.')); return false; }
 }
 
 // ---------- Испытания: серия побед и блиц ----------
@@ -3721,11 +3841,11 @@ function streakOnWin() {          // вызывается после побед�
     ensureExtras();
     const s = state.streak;
     s.cur++; s.best = Math.max(s.best, s.cur);
-    let html = `<div class="stats">🏆 Серия побед: <b>${s.cur}/${STREAK_GOAL}</b></div>`;
+    let html = `<div class="stats">🏆 ${tr('Серия побед', 'Win streak')}: <b>${s.cur}/${STREAK_GOAL}</b></div>`;
     const r = STREAK_REWARDS[s.cur];
     if (r) {
         giveReward(r);
-        html = `<div class="streak-win">🏆 ${s.cur === STREAK_GOAL ? '<b>Испытание пройдено!</b> 15 побед подряд!' : `Серия из ${s.cur} побед!`}<br>Награда: <b>${rewardHtml(r)}</b></div>`;
+        html = `<div class="streak-win">🏆 ${s.cur === STREAK_GOAL ? tr('<b>Испытание пройдено!</b> 15 побед подряд!', '<b>Challenge complete!</b> 15 wins in a row!') : tr(`Серия из ${s.cur} побед!`, `${s.cur} wins in a row!`)}<br>${tr('Награда', 'Reward')}: <b>${rewardHtml(r)}</b></div>`;
         if (s.cur >= STREAK_GOAL) { s.cur = 0; s.done++; }
     }
     saveState();
@@ -3735,7 +3855,7 @@ function streakOnLose() {
     ensureExtras();
     const was = state.streak.cur;
     state.streak.cur = 0; saveState();
-    return was > 0 ? `<div class="stats">Серия побед прервана (было ${was}) — начни заново!</div>` : '';
+    return was > 0 ? `<div class="stats">${tr(`Серия побед прервана (было ${was}) — начни заново!`, `Win streak broken (it was ${was}) — start again!`)}</div>` : '';
 }
 const BLITZ_TIME = 60;
 const BLITZ_GOALS = [{ pts: 1500, r: { hammer: 1 } }, { pts: 3000, r: { bomb: 1 } }, { pts: 5000, r: { moves5: 2 } }];
@@ -3744,21 +3864,21 @@ function showChallenges() {
     const s = state.streak;
     if (state.blitz.day !== todayStr()) { state.blitz.day = todayStr(); state.blitz.got = []; }
     const marks = [5, 10, 15].map(m => `<span class="${s.cur >= m ? 'ok' : ''}">${m}: ${rewardHtml(STREAK_REWARDS[m])}</span>`).join('<br>');
-    const goals = BLITZ_GOALS.map((g, i) => `<span class="${state.blitz.got.includes(i) ? 'ok' : ''}">${fmt(g.pts)} очков: ${rewardHtml(g.r)}${state.blitz.got.includes(i) ? ' ✓' : ''}</span>`).join('<br>');
+    const goals = BLITZ_GOALS.map((g, i) => `<span class="${state.blitz.got.includes(i) ? 'ok' : ''}">${fmt(g.pts)} ${tr('очков', 'points')}: ${rewardHtml(g.r)}${state.blitz.got.includes(i) ? ' ✓' : ''}</span>`).join('<br>');
     showModal({
-        title: '🏆 Испытания',
-        html: `<div class="chal"><h3>🔥 Серия: 15 побед подряд</h3>
+        title: tr('🏆 Испытания', '🏆 Challenges'),
+        html: `<div class="chal"><h3>🔥 ${tr('Серия: 15 побед подряд', 'Streak: 15 wins in a row')}</h3>
                 <div class="bar"><div style="width:${s.cur / STREAK_GOAL * 100}%"></div></div>
-                <div class="stats">Сейчас: <b>${s.cur}/${STREAK_GOAL}</b> · лучшая серия: <b>${s.best}</b>${s.done ? ` · пройдено раз: <b>${s.done}</b>` : ''}</div>
+                <div class="stats">${tr('Сейчас', 'Now')}: <b>${s.cur}/${STREAK_GOAL}</b> · ${tr('лучшая серия', 'best streak')}: <b>${s.best}</b>${s.done ? ` · ${tr('пройдено раз', 'completed')}: <b>${s.done}</b>` : ''}</div>
                 <div class="goals">${marks}</div>
-                <div class="stats">Проигрыш (сдаться) обнуляет серию. Купленные или бонусные ходы — не проигрыш.</div></div>
-               <div class="chal"><h3>⚡ Блиц: ${BLITZ_TIME} секунд</h3>
-                <div class="stats">Набери как можно больше очков за минуту. Рекорд: <b>${fmt(state.blitz.best)}</b></div>
+                <div class="stats">${tr('Проигрыш (сдаться) обнуляет серию. Купленные или бонусные ходы — не проигрыш.', 'Losing (giving up) resets the streak. Bought or bonus moves don\'t count as a loss.')}</div></div>
+               <div class="chal"><h3>⚡ ${tr(`Блиц: ${BLITZ_TIME} секунд`, `Blitz: ${BLITZ_TIME} seconds`)}</h3>
+                <div class="stats">${tr('Набери как можно больше очков за минуту. Рекорд', 'Score as many points as you can in a minute. Best')}: <b>${fmt(state.blitz.best)}</b></div>
                 <div class="goals">${goals}</div>
-                <div class="stats">Награды за пороги — раз в день. Ресурсы в блице не копятся.</div></div>`,
+                <div class="stats">${tr('Награды за пороги — раз в день. Ресурсы в блице не копятся.', 'Score rewards — once a day. Blitz doesn\'t add to your resources.')}</div></div>`,
         buttons: [
-            { text: 'Играть блиц ⚡', onClick: startBlitz },
-            { text: 'Закрыть', cls: 'btn-gray', onClick: hideModal },
+            { text: tr('Играть блиц ⚡', 'Play blitz ⚡'), onClick: startBlitz },
+            { text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal },
         ],
     });
 }
@@ -3798,13 +3918,13 @@ function finishBlitz() {
     saveState();
     ui.haptic('success');
     showModal({
-        title: '⚡ Время вышло!',
-        html: `<p>Очки: <b>${fmt(score)}</b>${rec ? ' — <b>новый рекорд!</b> 🏆' : ''}</p>
-               ${won.length ? `<p>Награда: <b>${won.map(rewardHtml).join(' · ')}</b></p>` : `<div class="stats">Ближайшая цель: ${(BLITZ_GOALS.find((g, i) => !state.blitz.got.includes(i)) || { pts: 0 }).pts ? fmt(BLITZ_GOALS.find((g, i) => !state.blitz.got.includes(i)).pts) + ' очков' : 'все награды дня получены'}</div>`}
-               <div class="stats">Рекорд блица: <b>${fmt(state.blitz.best)}</b></div>`,
+        title: tr('⚡ Время вышло!', '⚡ Time\'s up!'),
+        html: `<p>${tr('Очки', 'Score')}: <b>${fmt(score)}</b>${rec ? tr(' — <b>новый рекорд!</b> 🏆', ' — <b>new record!</b> 🏆') : ''}</p>
+               ${won.length ? `<p>${tr('Награда', 'Reward')}: <b>${won.map(rewardHtml).join(' · ')}</b></p>` : `<div class="stats">${tr('Ближайшая цель', 'Next goal')}: ${(BLITZ_GOALS.find((g, i) => !state.blitz.got.includes(i)) || { pts: 0 }).pts ? fmt(BLITZ_GOALS.find((g, i) => !state.blitz.got.includes(i)).pts) + tr(' очков', ' points') : tr('все награды дня получены', 'all of today\'s rewards claimed')}</div>`}
+               <div class="stats">${tr('Рекорд блица', 'Blitz record')}: <b>${fmt(state.blitz.best)}</b></div>`,
         buttons: [
-            { text: 'Ещё раз ⚡', onClick: startBlitz },
-            { text: `К уровню ${state.level} ▶`, cls: 'btn-gray', onClick: () => startLevel(true) },
+            { text: tr('Ещё раз ⚡', 'Again ⚡'), onClick: startBlitz },
+            { text: tr(`К уровню ${state.level} ▶`, `Back to level ${state.level} ▶`), cls: 'btn-gray', onClick: () => startLevel(true) },
         ],
     });
 }
@@ -3818,10 +3938,10 @@ function showPuzzles() {
         return `<button class="pz-item ${st}" data-act="pz" data-ch="${i}" ${st === 'lock' ? 'disabled' : ''}>${st === 'lock' ? '🔒' : st === 'done' ? '✅' : '🧩'} ${ch.title}</button>`;
     }).join('');
     showModal({
-        title: '🧩 Пазлы',
-        html: `<div class="stats">Пройди главу — и её картинка станет пазлом. Собери его и получи награду: <b>${rewardHtml(PUZZLE_REWARD)}</b></div>
+        title: tr('🧩 Пазлы', '🧩 Puzzles'),
+        html: `<div class="stats">${tr('Пройди главу — и её картинка станет пазлом. Собери его и получи награду', 'Finish a chapter and its picture becomes a puzzle. Solve it to get a reward')}: <b>${rewardHtml(PUZZLE_REWARD)}</b></div>
                <div class="pz-list">${items}</div>`,
-        buttons: [{ text: 'Закрыть', cls: 'btn-gray', onClick: hideModal }],
+        buttons: [{ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal }],
     });
     bindActs({ pz: el => { hideModal(); openPuzzle(+el.dataset.ch); } });
 }
@@ -3829,7 +3949,7 @@ const PUZZLE_REWARD = { hammer: 1, bomb: 1, moves5: 1 };
 function openPuzzle(chIdx) {
     const cols = chIdx < 8 ? 4 : 5, rows = chIdx < 8 ? 3 : 4, N = cols * rows;
     const ov = document.createElement('div'); ov.id = 'artViewer';
-    ov.innerHTML = `<div class="av-hint"><b>🧩 ${CHAPTERS[chIdx].title}</b><br>Нажми на два кусочка, чтобы поменять их местами</div><canvas></canvas><div class="av-hint" id="pzInfo"></div><button class="av-close">✕</button>`;
+    ov.innerHTML = `<div class="av-hint"><b>🧩 ${CHAPTERS[chIdx].title}</b><br>${tr('Нажми на два кусочка, чтобы поменять их местами', 'Tap two pieces to swap them')}</div><canvas></canvas><div class="av-hint" id="pzInfo"></div><button class="av-close">✕</button>`;
     document.body.appendChild(ov);
     const cv = ov.querySelector('canvas');
     const W = Math.min(window.innerWidth - 16, (window.innerHeight - 160) * 1.6, 640), H = W / 1.6;
@@ -3854,7 +3974,7 @@ function openPuzzle(chIdx) {
             if (s === sel) { c.strokeStyle = '#f1c40f'; c.lineWidth = 4 * dpr; c.strokeRect(dx + 2 * dpr, dy + 2 * dpr, pw - 4 * dpr, ph - 4 * dpr); }
         });
         const ok = order.filter((p, i) => p === i).length;
-        info.textContent = `На месте: ${ok} из ${N} · ходов: ${swaps}`;
+        info.textContent = tr(`На месте: ${ok} из ${N} · ходов: ${swaps}`, `In place: ${ok} of ${N} · moves: ${swaps}`);
     };
     draw();
     cv.addEventListener('click', e => {
@@ -3871,7 +3991,7 @@ function openPuzzle(chIdx) {
                 const first = !state.puzzles[chIdx];
                 state.puzzles[chIdx] = true; saveState();
                 if (first) giveReward(PUZZLE_REWARD);
-                info.innerHTML = `🎉 <b>Пазл собран</b> за ${swaps} ходов!${first ? `<br>Награда: <b>${rewardHtml(PUZZLE_REWARD)}</b>` : ''}`;
+                info.innerHTML = `🎉 ${tr(`<b>Пазл собран</b> за ${swaps} ходов!`, `<b>Puzzle solved</b> in ${swaps} ${pl(swaps, 'move', 'moves')}!`)}${first ? `<br>${tr('Награда', 'Reward')}: <b>${rewardHtml(PUZZLE_REWARD)}</b>` : ''}`;
                 updateToolbar();
                 return;
             }
@@ -3882,7 +4002,7 @@ function openPuzzle(chIdx) {
 }
 
 // ---------- Кнопки панели ----------
-const guardMenu = fn => () => { if (busy || wheelSpinning) return; if (mode === 'blitz' && !levelOver) return toast('Сначала закончи блиц ⚡'); fn(); };
+const guardMenu = fn => () => { if (busy || wheelSpinning) return; if (mode === 'blitz' && !levelOver) return toast(tr('Сначала закончи блиц ⚡', 'Finish the blitz first ⚡')); fn(); };
 $('tbHammer').addEventListener('click', () => armBooster('hammer'));
 $('tbBomb').addEventListener('click', () => armBooster('bomb'));
 $('tbDaily').addEventListener('click', guardMenu(() => showDaily()));
@@ -3899,9 +4019,10 @@ const refLink = () => {
 const hasPending = r => !!r && ['hammer', 'bomb', 'moves5'].some(k => r[k] > 0);
 async function api(route, body = {}) {
     if (!API_URL || !inTelegram) return null;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 10000);
     try {
         const res = await fetch(`${API_URL.replace(/\/$/, '')}/api/${route}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            method: 'POST', headers: { 'Content-Type': 'text/plain' }, signal: ctl.signal,
             body: JSON.stringify({ initData: tg.initData, ...body }),
         });
         const j = await res.json();
@@ -3909,69 +4030,77 @@ async function api(route, body = {}) {
         refInfo = j;
         $('tbFriends').classList.toggle('has', hasPending(j.pending));
         return j;
-    } catch (e) { return null; }
+    } catch (e) { return null; } finally { clearTimeout(timer); }
 }
 const reportProgress = () => { const done = state.level - 1; if (done <= 60) api('progress', { level: done }); };
 function rulesHtml(rules) {
-    const l1 = Object.entries(rules.l1).map(([lv, r]) => `<li>Друг прошёл ${lv} уровней → <b>${rewardHtml(r)}</b></li>`).join('');
-    const l2 = Object.entries(rules.l2).map(([lv, r]) => `<li>Друг друга прошёл ${lv} уровней → <b>${rewardHtml(r)}</b></li>`).join('');
-    return `<ul class="ref-rules">${l1}<li>Друг сделал покупку за ⭐ → <b>${rewardHtml(rules.l1Purchase)}</b></li>${l2}
-            <li>Другу при входе по ссылке → <b>${rewardHtml(rules.welcome)}</b></li></ul>`;
+    const l1 = Object.entries(rules.l1).map(([lv, r]) => `<li>${tr(`Друг прошёл ${lv} уровней`, `A friend completes ${lv} levels`)} → <b>${rewardHtml(r)}</b></li>`).join('');
+    const l2 = Object.entries(rules.l2).map(([lv, r]) => `<li>${tr(`Друг друга прошёл ${lv} уровней`, `A friend of a friend completes ${lv} levels`)} → <b>${rewardHtml(r)}</b></li>`).join('');
+    return `<ul class="ref-rules">${l1}<li>${tr('Друг сделал покупку за ⭐', 'A friend buys something for ⭐')} → <b>${rewardHtml(rules.l1Purchase)}</b></li>${l2}
+            <li>${tr('Другу при входе по ссылке', 'Your friend, on joining via your link')} → <b>${rewardHtml(rules.welcome)}</b></li></ul>`;
 }
 async function showFriends() {
     if (!API_URL || !APP_LINK) {
-        showModal({ title: '👥 Друзья', html: '<p>Приглашения друзей скоро появятся!</p>', buttons: [{ text: 'Закрыть', cls: 'btn-gray', onClick: hideModal }] });
+        showModal({ title: tr('👥 Друзья', '👥 Friends'), html: tr('<p>Приглашения друзей скоро появятся!</p>', '<p>Inviting friends is coming soon!</p>'), buttons: [{ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal }] });
         return;
     }
     if (!inTelegram) {
-        showModal({ title: '👥 Друзья', html: '<p>Приглашать друзей можно, когда игра открыта в Telegram.</p>', buttons: [{ text: 'Закрыть', cls: 'btn-gray', onClick: hideModal }] });
+        showModal({ title: tr('👥 Друзья', '👥 Friends'), html: tr('<p>Приглашать друзей можно, когда игра открыта в Telegram.</p>', '<p>You can invite friends when the game is open in Telegram.</p>'), buttons: [{ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal }] });
         return;
     }
-    showModal({ title: '👥 Друзья', html: '<p>Загрузка…</p>', buttons: [] });
+    showModal({ title: tr('👥 Друзья', '👥 Friends'), html: tr('<p>Загрузка…</p>', '<p>Loading…</p>'), buttons: [] });
     const info = await api('friends');
     if (!info) {
-        showModal({ title: '👥 Друзья', html: '<p>Сервер сейчас недоступен. Попробуйте чуть позже.</p>', buttons: [{ text: 'Закрыть', cls: 'btn-gray', onClick: hideModal }] });
+        showModal({ title: tr('👥 Друзья', '👥 Friends'), html: tr('<p>Сервер сейчас недоступен. Попробуйте чуть позже.</p>', '<p>The server is unavailable right now. Please try again a bit later.</p>'), buttons: [{ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal }] });
         return;
     }
     const link = refLink();
     const list = info.friends.length
-        ? `<div class="ref-list">${info.friends.map(f => `<span>${f.name.replace(/[<>&]/g, '')} · ур. ${f.level}</span>`).join('')}</div>` : '';
+        ? `<div class="ref-list">${info.friends.map(f => `<span>${f.name.replace(/[<>&]/g, '')} · ${tr('ур.', 'lv.')} ${f.level}</span>`).join('')}</div>` : '';
     const buttons = [];
-    if (hasPending(info.pending)) buttons.push({ text: `Забрать: ${rewardHtml(info.pending)}`, onClick: async () => {
+    if (hasPending(info.pending)) buttons.push({ text: `${tr('Забрать', 'Claim')}: ${rewardHtml(info.pending)}`, onClick: async () => {
         const r = await api('claim');
-        if (r && hasPending(r.claimed)) { giveReward(r.claimed); toast('Награда получена! 🎁'); }
+        if (r && hasPending(r.claimed)) { giveReward(r.claimed); toast(tr('Награда получена! 🎁', 'Reward claimed! 🎁')); }
         showFriends();
     } });
-    buttons.push({ text: 'Пригласить друга 📨', cls: 'btn-stars', onClick: () => {
-        const text = 'Помоги отстроить королевство в Gem Kingdom! 👑 Заходи по моей ссылке — получишь подарок 🎁';
+    buttons.push({ text: tr('Пригласить друга 📨', 'Invite a friend 📨'), cls: 'btn-stars', onClick: () => {
+        const text = tr('Помоги отстроить королевство в Gem Kingdom! 👑 Заходи по моей ссылке — получишь подарок 🎁', 'Help me rebuild the kingdom in Gem Kingdom! 👑 Join via my link and get a gift 🎁');
         const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
         if (tgSupports('6.1')) tg.openTelegramLink(url); else window.open(url, '_blank');
     } });
-    buttons.push({ text: 'Скопировать ссылку 🔗', cls: 'btn-gray', onClick: async () => {
-        try { await navigator.clipboard.writeText(link); toast('Ссылка скопирована'); } catch (e) { ui.alert(link); }
+    buttons.push({ text: tr('Скопировать ссылку 🔗', 'Copy link 🔗'), cls: 'btn-gray', onClick: async () => {
+        try { await navigator.clipboard.writeText(link); toast(tr('Ссылка скопирована', 'Link copied')); } catch (e) { ui.alert(link); }
     } });
-    buttons.push({ text: 'Закрыть', cls: 'btn-gray', onClick: hideModal });
+    buttons.push({ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal });
     showModal({
-        title: '👥 Друзья',
-        html: `<div class="ref-stats"><div><b>${info.l1}</b><small>друзей</small></div><div><b>${info.l2}</b><small>друзей друзей</small></div></div>
-               ${info.invitedBy ? `<div class="stats">Вас пригласил(а): <b>${info.invitedBy.replace(/[<>&]/g, '')}</b></div>` : ''}
-               <p>Приглашай друзей — награды идут за них <b>и за их друзей</b>!</p>
+        title: tr('👥 Друзья', '👥 Friends'),
+        html: `<div class="ref-stats"><div><b>${info.l1}</b><small>${tr('друзей', 'friends')}</small></div><div><b>${info.l2}</b><small>${tr('друзей друзей', 'friends of friends')}</small></div></div>
+               ${info.invitedBy ? `<div class="stats">${tr('Вас пригласил(а)', 'Invited by')}: <b>${info.invitedBy.replace(/[<>&]/g, '')}</b></div>` : ''}
+               ${tr('<p>Приглашай друзей — награды идут за них <b>и за их друзей</b>!</p>', '<p>Invite friends — you get rewards for them <b>and for their friends</b>!</p>')}
                ${rulesHtml(info.rules)}
                ${list}
-               ${hasPending(info.earned) ? `<div class="stats">Всего заработано: ${rewardHtml(info.earned)}</div>` : ''}`,
+               ${hasPending(info.earned) ? `<div class="stats">${tr('Всего заработано', 'Total earned')}: ${rewardHtml(info.earned)}</div>` : ''}`,
         buttons,
     });
 }
 $('tbFriends').addEventListener('click', guardMenu(showFriends));
 
 // ======================= Старт =======================
+// Подписи в разметке страницы
+function applyStaticTexts() {
+    $('lvlLabel').textContent = tr('Ур.', 'Lv.');
+    [['tbHammer', 'Молот', 'Hammer'], ['tbBomb', 'Бомба', 'Bomb'], ['tbDaily', 'Подарок', 'Gift'], ['tbWheel', 'Колесо', 'Wheel'],
+     ['tbChal', 'Испытания', 'Challenges'], ['tbPuzzle', 'Пазлы', 'Puzzles'], ['tbFriends', 'Друзья', 'Friends']]
+        .forEach(([id, ru, en]) => { $(id).querySelector('small').textContent = tr(ru, en); });
+}
 (async () => {
+    applyStaticTexts();
     await loadState();
     ensureExtras();
     startLevel(false);
     if (dailyAvailable()) showDaily(showPreLevel); else showPreLevel();
     const hi = await api('hello', { level: state.level - 1 });
-    if (hi?.welcome) toast('Подарок от друга ждёт в 👥!');
+    if (hi?.welcome) toast(tr('Подарок от друга ждёт в 👥!', 'A gift from a friend is waiting in 👥!'));
 })();
 })();
 </script>
