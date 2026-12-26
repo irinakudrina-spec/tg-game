@@ -113,6 +113,7 @@
         .ico { display: inline-flex; gap: 1px; align-items: center; flex: none; }
         .ico i { display: block; width: 5px; height: 11px; border-radius: 2px; background: #ecf0f1; }
         .ico.tile i { width: 13px; height: 13px; border-radius: 4px; }
+        .ico.combo5 b { display: inline-block; background: #f1c40f; color: #3a2a00; font-size: 10px; line-height: 15px; padding: 0 3px; border-radius: 4px; }
 
         .board-wrap { position: relative; }
         #toast {
@@ -3010,10 +3011,7 @@ function questIcon(q) {
     if (q.type === 'res') return `<span class="ico">${levelRes.icon}</span>`;
     if (q.type === 'color') return `<span class="ico tile"><i style="background:${COLORS[q.color]}"></i></span>`;
     if (q.type === 'run4') return `<span class="ico run4">${'<i></i>'.repeat(4)}</span>`;
-    return `<span class="ico combo5"><svg width="16" height="16" viewBox="0 0 15 15"><g fill="#f1c40f">
-        <rect x="0" y="0" width="4.4" height="4.4" rx="1"/><rect x="5.3" y="0" width="4.4" height="4.4" rx="1"/>
-        <rect x="10.6" y="0" width="4.4" height="4.4" rx="1"/><rect x="5.3" y="5.3" width="4.4" height="4.4" rx="1"/>
-        <rect x="5.3" y="10.6" width="4.4" height="4.4" rx="1"/></g></svg></span>`;
+    return `<span class="ico combo5"><b>5+</b></span>`;
 }
 function questText(q) {
     switch (q.type) {
@@ -3133,28 +3131,85 @@ function gemFill(color, x, y) {
     g.addColorStop(0, shade(color, 0.45)); g.addColorStop(0.55, color); g.addColorStop(1, shade(color, -0.45));
     return g;
 }
+// Анимации поля: fx = { dis: Set клеток, t, tint } — растворение; { fall: смещения в рядах, t } — падение
+let fx = null;
+function gemAt(x, y, color, a = 1, k = 1, glowA = 0, tint = '255,255,255') {
+    const S = TILE_SIZE;
+    ctx.save();
+    ctx.globalAlpha = a;
+    if (k !== 1) { ctx.translate(x + S / 2, y + S / 2); ctx.scale(k, k); ctx.translate(-x - S / 2, -y - S / 2); }
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; tileRect(x + 5, y + 7, S - 9, S - 9, 11); ctx.fill();
+    ctx.fillStyle = gemFill(color, x, y); tileRect(x + 4, y + 4, S - 8, S - 8, 11); ctx.fill();
+    ctx.strokeStyle = shade(color, -0.35); ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.ellipse(x + 18, y + 13, 9, 4, -0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(x + 13, y + 12, 2, 0, Math.PI * 2); ctx.fill();
+    if (glowA > 0) { ctx.fillStyle = `rgba(${tint},${glowA})`; tileRect(x + 4, y + 4, S - 8, S - 8, 11); ctx.fill(); }
+    ctx.restore();
+}
 function draw() {
     const S = TILE_SIZE;
     ctx.clearRect(0, 0, GRID_SIZE * S, GRID_SIZE * S);
+    for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#34495e' : '#2c3e50';
+        ctx.fillRect(c * S, r * S, S, S);
+    }
+    const sparks = [];
     for (let r = 0; r < GRID_SIZE; r++) {
         for (let c = 0; c < GRID_SIZE; c++) {
-            ctx.fillStyle = (r + c) % 2 === 0 ? '#34495e' : '#2c3e50';
-            ctx.fillRect(c * S, r * S, S, S);
             const color = grid[r][c];
             if (!color) continue;
-            const x = c * S, y = r * S;
-            ctx.fillStyle = 'rgba(0,0,0,0.3)'; tileRect(x + 5, y + 7, S - 9, S - 9, 11); ctx.fill();
-            ctx.fillStyle = gemFill(color, x, y); tileRect(x + 4, y + 4, S - 8, S - 8, 11); ctx.fill();
-            ctx.strokeStyle = shade(color, -0.35); ctx.lineWidth = 1.2; ctx.stroke();
-            ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.ellipse(x + 18, y + 13, 9, 4, -0.35, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(x + 13, y + 12, 2, 0, Math.PI * 2); ctx.fill();
+            const idx = r * GRID_SIZE + c, x = c * S, y = r * S;
+            if (fx && fx.dis && fx.dis.has(idx)) {
+                // растворение: вспышка и лёгкое увеличение, затем камень тает и сжимается
+                const t = fx.t, up = Math.min(t / 0.3, 1), down = Math.max((t - 0.3) / 0.7, 0);
+                const k = 1 + 0.14 * up - 0.75 * down * down;
+                const glow = up < 1 ? up * 0.75 : 0.75 * (1 - down);
+                gemAt(x, y, color, 1 - down, k, glow, fx.tint);
+                if (t > 0.2) sparks.push({ x: x + S / 2, y: y + S / 2, color, p: (t - 0.2) / 0.8, seed: idx });
+            } else {
+                const dy = fx && fx.fall ? -fx.fall[idx] * S * (1 - fx.t * fx.t) : 0;
+                gemAt(x, y + dy, color);
+            }
         }
     }
+    // искры разлетаются от растаявших камней
+    sparks.forEach(({ x, y, color, p, seed }) => {
+        for (let k = 0; k < 7; k++) {
+            const ang = k / 7 * Math.PI * 2 + seed, dist = 6 + p * (16 + (k % 3) * 6);
+            const px = x + Math.cos(ang) * dist, py = y + Math.sin(ang) * dist + p * p * 6;
+            ctx.globalAlpha = 1 - p;
+            ctx.fillStyle = k % 2 ? '#ffffff' : shade(color, 0.45);
+            ctx.beginPath(); ctx.arc(px, py, 2.6 * (1 - p) + 0.6, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    });
     if (selected) {
         ctx.strokeStyle = '#fff';
         ctx.lineWidth = 3;
         ctx.strokeRect(selected.c * S + 2, selected.r * S + 2, S - 4, S - 4);
     }
+}
+function animateFx(ms, make) {
+    return new Promise(res => {
+        const t0 = performance.now();
+        const step = now => {
+            const t = Math.min(1, (now - t0) / ms);
+            fx = make(t); draw();
+            if (t < 1) requestAnimationFrame(step); else { fx = null; draw(); res(); }
+        };
+        requestAnimationFrame(step);
+    });
+}
+const DISSOLVE_MS = 480;
+async function dissolveCells(cells, tint) {
+    const set = new Set(cells.map(({ r, c }) => r * GRID_SIZE + c));
+    await animateFx(DISSOLVE_MS, t => ({ dis: set, t, tint: tint || '255,255,255' }));
+}
+async function collapseAnimated() {
+    const off = collapse();
+    const maxOff = Math.max(...off);
+    if (maxOff > 0) await animateFx(Math.min(200 + maxOff * 45, 480), t => ({ fall: off, t }));
+    else draw();
 }
 
 // Совпадения: пересекающиеся линии одного цвета объединяются в «фигуры».
@@ -3224,14 +3279,16 @@ function shuffleBoard() {
     } while (findMatches().length > 0 || !hasPossibleMove());
 }
 
-function collapse() {        // камни падают вниз, сверху появляются новые
+function collapse() {        // камни падают вниз, сверху появляются новые; возвращает, на сколько рядов упал каждый камень
+    const off = new Array(GRID_SIZE * GRID_SIZE).fill(0);
     for (let c = 0; c < GRID_SIZE; c++) {
         let write = GRID_SIZE - 1;
         for (let r = GRID_SIZE - 1; r >= 0; r--) {
-            if (grid[r][c] !== null) { grid[write][c] = grid[r][c]; if (write !== r) grid[r][c] = null; write--; }
+            if (grid[r][c] !== null) { grid[write][c] = grid[r][c]; if (write !== r) grid[r][c] = null; off[write * GRID_SIZE + c] = write - r; write--; }
         }
-        for (let r = write; r >= 0; r--) grid[r][c] = randColor();
+        for (let r = write; r >= 0; r--) { grid[r][c] = randColor(); off[r * GRID_SIZE + c] = write + 1; }
     }
+    return off;
 }
 async function resolveBoard() {
     let combo = 0;
@@ -3255,12 +3312,10 @@ async function resolveBoard() {
         else if (combo >= 3) toast(tr(`Каскад ×${combo}!`, `Cascade ×${combo}!`));
         updateHUD();
         ui.haptic('success');
+        await dissolveCells(matches);
         matches.forEach(({ r, c }) => { grid[r][c] = null; });
-        draw();
-        await sleep(150);
-        collapse();
-        draw();
-        await sleep(200);
+        await collapseAnimated();
+        await sleep(60);
     }
     if (!hasPossibleMove()) { shuffleBoard(); draw(); }
 }
@@ -3682,24 +3737,16 @@ async function useBooster(cell) {
     const rad = kind === 'bomb' ? 1 : 0;
     for (let r = cell.r - rad; r <= cell.r + rad; r++) for (let c = cell.c - rad; c <= cell.c + rad; c++)
         if (r >= 0 && c >= 0 && r < GRID_SIZE && c < GRID_SIZE && grid[r][c]) cells.push({ r, c });
-    // вспышка
-    const S = TILE_SIZE;
-    ctx.save(); ctx.fillStyle = kind === 'bomb' ? 'rgba(255,140,40,.75)' : 'rgba(255,255,255,.8)';
-    cells.forEach(({ r, c }) => { tileRect(c * S + 2, r * S + 2, S - 4, S - 4, 12); ctx.fill(); });
-    ctx.restore();
     ui.impact('heavy');
-    await sleep(160);
+    await dissolveCells(cells, kind === 'bomb' ? '255,150,50' : '255,255,255');
     cells.forEach(({ r, c }) => { stats.colors[COLORS.indexOf(grid[r][c])]++; grid[r][c] = null; });
     score += cells.length * 10;
     state.inv[kind]--;
     saveState();
     toast(kind === 'bomb' ? tr('Бум! 💣', 'Boom! 💣') : tr('Трах! 🔨', 'Smash! 🔨'));
     updateHUD(); updateToolbar();
-    draw();
-    await sleep(120);
-    collapse();
-    draw();
-    await sleep(200);
+    await collapseAnimated();
+    await sleep(60);
     await resolveBoard();
     draw();
     busy = false;
