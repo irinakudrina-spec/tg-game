@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Gem Kingdom</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
     <style>
         :root {
             --bg: #1a120b;
@@ -3426,7 +3427,7 @@ function outOfMoves() {
         buttons: [
             ...(state.inv.moves5 > 0 ? [{ text: tr(`⏳ +${BONUS_MOVES} ходов из запаса (есть ${state.inv.moves5})`, `⏳ +${BONUS_MOVES} moves from stock (you have ${state.inv.moves5})`), onClick: () => { state.inv.moves5--; saveState(); updateToolbar(); continueWithMoves(BONUS_MOVES); } }] : []),
             { text: tr(`+${BONUS_MOVES} ходов за 50 ⭐️ Stars`, `+${BONUS_MOVES} moves for 50 ⭐️ Stars`), cls: 'btn-stars', onClick: buyMovesWithStars },
-            ...(window.Adsgram ? [{ text: tr(`+${BONUS_MOVES} ходов за рекламу 📺`, `+${BONUS_MOVES} moves for an ad 📺`), cls: 'btn-ad', onClick: watchAdForMoves }] : []),
+            ...(adsReady() ? [{ text: tr(`+${BONUS_MOVES} ходов за рекламу 📺`, `+${BONUS_MOVES} moves for an ad 📺`), cls: 'btn-ad', onClick: watchAdForMoves }] : []),
             { text: tr(`Сдаться (−${fmt(score)} ${R.icon})`, `Give up (−${fmt(score)} ${R.icon})`), cls: 'btn-gray', onClick: giveUp },
         ],
     });
@@ -3564,6 +3565,11 @@ const INVOICE_LINK = 'https://t.me/$GekBNiWBaUkcIwAAmUSa6UCGA8A';
 const API_URL = 'https://gemrelay.duckdns.org';
 // Ссылка на игру в Telegram: https://t.me/ИМЯ_БОТА/КОРОТКОЕ_ИМЯ_ИГРЫ (из BotFather → /myapps)
 const APP_LINK = 'https://t.me/GemKingdomBot/GemKingdom';
+// ▼▼▼ РЕКЛАМА ADSGRAM ▼▼▼
+// Номер рекламного блока типа Reward из кабинета partner.adsgram.ai (только цифры), например: '12345'
+const ADSGRAM_BLOCK_ID = '68122';
+// true — показывать тестовую рекламу (для проверки). Перед запуском поставьте false
+const ADSGRAM_DEBUG = true;
 // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
 function buyMovesWithStars() {
@@ -3582,19 +3588,8 @@ async function watchAdForMoves() {
     adBusy = true;
     const session = gameSession;
     try {
-        if (window.Adsgram) {
-            const ad = window.Adsgram.init({ blockId: 'YOUR_BLOCK_ID' });  // TODO
-            const result = await ad.show();
-            if (result.done && session === gameSession) continueWithMoves(BONUS_MOVES);
-        } else {
-            const ok = await ui.confirm(tr('Просмотр рекламы', 'Watch an ad'), tr('Демо-режим: рекламный SDK не подключён. Начислить ходы?', 'Demo mode: the ad SDK is not connected. Give the moves?'), tr('Да', 'Yes'));
-            if (ok && session === gameSession) continueWithMoves(BONUS_MOVES);
-        }
-    } catch (e) {
-        ui.alert(tr('Реклама недоступна, попробуйте позже.', 'Ads are unavailable, please try again later.'));
-    } finally {
-        adBusy = false;
-    }
+        if (await showAdReward() && session === gameSession) continueWithMoves(BONUS_MOVES);
+    } finally { adBusy = false; }
 }
 
 if (tg) {
@@ -3775,13 +3770,13 @@ function showWheel(resultText) {
     const free = wheelFree(), adsLeft = WHEEL_ADS_PER_DAY - state.wheel.ads;
     const buttons = [];
     if (free) buttons.push({ text: tr('Крутить бесплатно 🎡', 'Free spin 🎡'), onClick: () => spinWheel('free') });
-    else if (adsLeft > 0) buttons.push({ text: tr(`Ещё спин за рекламу 📺 (${adsLeft})`, `Extra spin for an ad 📺 (${adsLeft})`), cls: 'btn-ad', onClick: () => spinWheel('ad') });
+    else if (adsLeft > 0 && adsReady()) buttons.push({ text: tr(`Ещё спин за рекламу 📺 (${adsLeft})`, `Extra spin for an ad 📺 (${adsLeft})`), cls: 'btn-ad', onClick: () => spinWheel('ad') });
     buttons.push({ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal });
     showModal({
         title: tr('🎡 Колесо фортуны', '🎡 Wheel of fortune'),
         html: `<canvas id="wheelCv" class="wheel"></canvas>
                ${resultText ? `<p>${resultText}</p>` : ''}
-               <div class="stats">${free ? tr('Бесплатный спин раз в день', 'One free spin a day') : adsLeft > 0 ? tr('Бесплатный спин уже использован — приходи завтра или посмотри рекламу', 'Free spin used — come back tomorrow or watch an ad') : tr('На сегодня спины закончились — приходи завтра!', 'No spins left today — come back tomorrow!')}</div>`,
+               <div class="stats">${free ? tr('Бесплатный спин раз в день', 'One free spin a day') : adsLeft > 0 && adsReady() ? tr('Бесплатный спин уже использован — приходи завтра или посмотри рекламу', 'Free spin used — come back tomorrow or watch an ad') : tr('На сегодня спины закончились — приходи завтра!', 'No spins left today — come back tomorrow!')}</div>`,
         buttons,
     });
     const cv = $('wheelCv'); const px = Math.round(260 * Math.min(window.devicePixelRatio || 1, 2)); cv.width = cv.height = px;
@@ -3822,16 +3817,20 @@ async function spinWheel(kind) {
     giveReward(r);
     showWheel(`${idx === WHEEL.length - 1 ? `👑 <b>${tr('ДЖЕКПОТ!', 'JACKPOT!')}</b> ` : tr('🎉 Выигрыш: ', '🎉 You won: ')}<b>${rewardHtml(r)}</b>`);
 }
-// Реклама за награду: Adsgram или демо-подтверждение
+// Реклама за награду (Adsgram). Возвращает true, только если реклама досмотрена до конца
+let adController = null;
+const adsReady = () => inTelegram && !!ADSGRAM_BLOCK_ID && !!window.Adsgram;
 async function showAdReward() {
+    if (!adsReady()) { ui.alert(tr('Реклама сейчас недоступна.', 'Ads are unavailable right now.')); return false; }
     try {
-        if (window.Adsgram) {
-            const ad = window.Adsgram.init({ blockId: 'YOUR_BLOCK_ID' });   // TODO: ваш blockId
-            const result = await ad.show();
-            return !!result.done;
-        }
-        return await ui.confirm(tr('Просмотр рекламы', 'Watch an ad'), tr('Демо-режим: рекламный SDK не подключён. Дать спин?', 'Demo mode: the ad SDK is not connected. Give a spin?'), tr('Да', 'Yes'));
-    } catch (e) { ui.alert(tr('Реклама недоступна, попробуйте позже.', 'Ads are unavailable, please try again later.')); return false; }
+        adController = adController || window.Adsgram.init({ blockId: String(ADSGRAM_BLOCK_ID), debug: ADSGRAM_DEBUG });
+        const result = await adController.show();
+        return !!result?.done;
+    } catch (r) {
+        if (r && r.error === false) toast(tr('Досмотри рекламу до конца, чтобы получить награду', 'Watch the ad to the end to get the reward'));
+        else ui.alert(tr('Сейчас нет доступной рекламы, попробуйте позже.', 'No ads available right now, please try again later.'));
+        return false;
+    }
 }
 
 // ---------- Испытания: серия побед и блиц ----------
