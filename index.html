@@ -3593,7 +3593,12 @@ async function watchAdForMoves() {
 }
 
 if (tg) {
-    tg.MainButton.onClick(() => { if (tgSupports('6.7')) tg.switchInlineQuery(shareText(), ['users', 'groups']); });
+    tg.MainButton.onClick(() => {
+        const link = refLink() || APP_LINK;
+        if (!link) return;
+        const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText())}`;
+        if (tgSupports('6.1')) tg.openTelegramLink(url); else window.open(url, '_blank');
+    });
 }
 
 // ======================= Награды, бустеры, колесо, испытания, пазлы =======================
