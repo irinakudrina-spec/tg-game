@@ -4135,6 +4135,8 @@ function rulesHtml(rules) {
     return `<ul class="ref-rules">${l1}<li>${tr('Друг сделал покупку за ⭐', 'A friend buys something for ⭐')} → <b>${rewardHtml(rules.l1Purchase)}</b></li>${l2}
             <li>${tr('Другу при входе по ссылке', 'Your friend, on joining via your link')} → <b>${rewardHtml(rules.welcome)}</b></li></ul>`;
 }
+// Алиас друга приходит с сервера на двух языках: { ru: 'Пурпурная панда', en: 'Purple Panda' }
+const aliasText = a => String((a && (typeof a === 'string' ? a : tr(a.ru, a.en))) || '').replace(/[<>&]/g, '');
 async function showFriends() {
     if (!API_URL || !APP_LINK) {
         showModal({ title: tr('👥 Друзья', '👥 Friends'), html: tr('<p>Приглашения друзей скоро появятся!</p>', '<p>Inviting friends is coming soon!</p>'), buttons: [{ text: tr('Закрыть', 'Close'), cls: 'btn-gray', onClick: hideModal }] });
@@ -4152,7 +4154,7 @@ async function showFriends() {
     }
     const link = refLink();
     const list = info.friends.length
-        ? `<div class="ref-list">${info.friends.map(f => `<span>${f.name.replace(/[<>&]/g, '')} · ${tr('ур.', 'lv.')} ${f.level}</span>`).join('')}</div>` : '';
+        ? `<div class="ref-list">${info.friends.map(f => `<span>${aliasText(f.alias)} · ${tr('ур.', 'lv.')} ${f.level}</span>`).join('')}</div>` : '';
     const buttons = [];
     if (hasPending(info.pending)) buttons.push({ text: `${tr('Забрать', 'Claim')}: ${rewardHtml(info.pending)}`, onClick: async () => {
         const r = await api('claim');
@@ -4171,7 +4173,8 @@ async function showFriends() {
     showModal({
         title: tr('👥 Друзья', '👥 Friends'),
         html: `<div class="ref-stats"><div><b>${info.l1}</b><small>${tr('друзей', 'friends')}</small></div><div><b>${info.l2}</b><small>${tr('друзей друзей', 'friends of friends')}</small></div></div>
-               ${info.invitedBy ? `<div class="stats">${tr('Вас пригласил(а)', 'Invited by')}: <b>${info.invitedBy.replace(/[<>&]/g, '')}</b></div>` : ''}
+               ${info.me ? `<div class="stats">${tr('Ваше имя в игре', 'Your in-game name')}: <b>${aliasText(info.me)}</b></div>` : ''}
+               ${info.invitedBy ? `<div class="stats">${tr('Вас пригласил(а)', 'Invited by')}: <b>${aliasText(info.invitedBy)}</b></div>` : ''}
                ${tr('<p>Приглашай друзей — награды идут за них <b>и за их друзей</b>!</p>', '<p>Invite friends — you get rewards for them <b>and for their friends</b>!</p>')}
                ${rulesHtml(info.rules)}
                ${list}
