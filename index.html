@@ -2956,7 +2956,9 @@ function mulberry32(a) {
         return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
 }
-const TUTORIAL = { 1: ['res'], 2: ['color'], 3: ['run4'], 4: ['res', 'color'], 5: ['color', 'run4'], 6: ['combo5'] };
+const TUTORIAL = { 1: ['res'], 2: ['color'], 3: ['run4'], 4: ['res', 'color'], 5: ['color', 'run4'], 6: ['combo5', 'color'] };
+// Точные цели для обучающих уровней (вместо расчёта по формуле)
+const TUTORIAL_NEED = { 6: { color: 21 } };
 
 function generateLevel(level) {
     const rng = mulberry32(level * 7919 + 13);
@@ -2975,6 +2977,7 @@ function generateLevel(level) {
         const [a, b] = QUEST_RANGE[type];
         let need = (a + (b - a) * k) * mult * (0.9 + rng() * 0.2);
         need = type === 'res' ? Math.round(need / 50) * 50 : Math.max(1, Math.round(need));
+        if (TUTORIAL_NEED[level]?.[type]) need = TUTORIAL_NEED[level][type];
         const q = { type, need };
         if (type === 'color') q.color = Math.floor(rng() * COLORS.length);
         return q;
@@ -3622,9 +3625,16 @@ const API_URL = 'https://gemrelay.duckdns.org';
 const APP_LINK = 'https://t.me/GemKingdomBot/GemKingdom';
 // ▼▼▼ РЕКЛАМА ADSGRAM ▼▼▼
 // Номер рекламного блока типа Reward из кабинета partner.adsgram.ai (только цифры), например: '12345'
-const ADSGRAM_BLOCK_ID = '68140';   // ТЕСТОВЫЙ блок. Боевой: '68122'
+const ADSGRAM_BLOCK_ID = '68122';   // боевой блок (тестовый был '68140')
 // true — показывать тестовую рекламу (для проверки). Перед запуском поставьте false
-const ADSGRAM_DEBUG = true;
+const ADSGRAM_DEBUG = false;
+// ▼▼▼ РЕКЛАМА GIGAPUB (запасная: показывается, если у Adsgram нет рекламы или блок ещё не одобрен) ▼▼▼
+// ID проекта из кабинета giga.pub — из кода <script src="https://ad.gigapub.tech/script?id=НОМЕР">
+const GIGAPUB_PROJECT_ID = '9986';
+// ▼▼▼ РЕКЛАМА MONETAG (третья по очереди; можно оставить пустой) ▼▼▼
+// Из тега, который выдаёт кабинет Monetag: <script src="ССЫЛКА" data-zone="НОМЕР" data-sdk="show_НОМЕР">
+const MONETAG_ZONE_ID = '';      // число из data-zone, например: '1234567'
+const MONETAG_SDK_SRC = '';      // ссылка из src, например: 'https://libtl.com/sdk.js'
 // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
 function buyMovesWithStars() {
@@ -3869,20 +3879,55 @@ async function spinWheel(kind) {
     giveReward(r);
     showWheel(`${idx === WHEEL.length - 1 ? `👑 <b>${tr('ДЖЕКПОТ!', 'JACKPOT!')}</b> ` : tr('🎉 Выигрыш: ', '🎉 You won: ')}<b>${rewardHtml(r)}</b>`);
 }
-// Реклама за награду (Adsgram). Возвращает true, только если реклама досмотрена до конца
+// Реклама за награду: сначала Adsgram, если у него нет рекламы — GigaPub, затем Monetag.
+// Возвращает true, только если игрок досмотрел рекламу.
 let adController = null;
-const adsReady = () => inTelegram && !!ADSGRAM_BLOCK_ID && !!window.Adsgram;
-async function showAdReward() {
-    if (!adsReady()) { ui.alert(tr('Реклама сейчас недоступна.', 'Ads are unavailable right now.')); return false; }
+const adsgramReady = () => inTelegram && !!ADSGRAM_BLOCK_ID && !!window.Adsgram;
+const monetagFn = () => MONETAG_ZONE_ID ? window['show_' + MONETAG_ZONE_ID] : null;
+const monetagReady = () => inTelegram && typeof monetagFn() === 'function';
+const gigaReady = () => inTelegram && typeof window.showGiga === 'function';
+const adsReady = () => adsgramReady() || gigaReady() || monetagReady();
+if (inTelegram && GIGAPUB_PROJECT_ID) {                          // подгружаем скрипт GigaPub, только если он настроен
+    const sg = document.createElement('script');
+    sg.src = 'https://ad.gigapub.tech/script?id=' + encodeURIComponent(GIGAPUB_PROJECT_ID); sg.async = true;
+    sg.onload = () => { try { updateToolbar(); } catch (e) {} };
+    document.head.appendChild(sg);
+}
+if (inTelegram && MONETAG_ZONE_ID && MONETAG_SDK_SRC) {          // подгружаем скрипт Monetag, только если он настроен
+    const sc = document.createElement('script');
+    sc.src = MONETAG_SDK_SRC; sc.async = true;
+    sc.dataset.zone = MONETAG_ZONE_ID; sc.dataset.sdk = 'show_' + MONETAG_ZONE_ID;
+    sc.onload = () => { try { updateToolbar(); } catch (e) {} };
+    document.head.appendChild(sc);
+}
+async function tryAdsgram() {      // 'ok' — досмотрел, 'skip' — закрыл раньше, 'none' — рекламы нет или ошибка
+    if (!adsgramReady()) return 'none';
     try {
         adController = adController || window.Adsgram.init({ blockId: String(ADSGRAM_BLOCK_ID), debug: ADSGRAM_DEBUG });
         const result = await adController.show();
-        return !!result?.done;
-    } catch (r) {
-        if (r && r.error === false) toast(tr('Досмотри рекламу до конца, чтобы получить награду', 'Watch the ad to the end to get the reward'));
-        else ui.alert(tr('Сейчас нет доступной рекламы, попробуйте позже.', 'No ads available right now, please try again later.'));
-        return false;
-    }
+        return result?.done ? 'ok' : 'skip';
+    } catch (r) { return r && r.error === false ? 'skip' : 'none'; }
+}
+async function tryGiga() {        // GigaPub не различает «закрыл раньше» и «нет рекламы» — в обоих случаях 'fail'
+    if (!gigaReady()) return 'none';
+    try { await window.showGiga(); return 'ok'; }
+    catch (e) { return 'fail'; }
+}
+async function tryMonetag() {
+    if (!monetagReady()) return 'none';
+    try { await monetagFn()({ type: 'end', timeout: 10 }); return 'ok'; }
+    catch (e) { return 'none'; }
+}
+async function showAdReward() {
+    if (!adsReady()) { ui.alert(tr('Реклама сейчас недоступна.', 'Ads are unavailable right now.')); return false; }
+    let res = await tryAdsgram();
+    if (res === 'none') res = await tryGiga();
+    if (res === 'none') res = await tryMonetag();
+    if (res === 'ok') return true;
+    if (res === 'skip') toast(tr('Досмотри рекламу до конца, чтобы получить награду', 'Watch the ad to the end to get the reward'));
+    else if (res === 'fail') toast(tr('Реклама не досмотрена или сейчас недоступна', 'The ad was not finished or is unavailable right now'));
+    else ui.alert(tr('Сейчас нет доступной рекламы, попробуйте позже.', 'No ads available right now, please try again later.'));
+    return false;
 }
 
 // ---------- Испытания: серия побед и блиц ----------
